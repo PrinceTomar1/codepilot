@@ -147,6 +147,12 @@ services:
       OLLAMA_KEEP_ALIVE: "-1"
     volumes:
       - ollama_data:/root/.ollama
+    networks:
+      default:
+      # Also reachable (never publicly -- Caddy doesn't route to it) by other apps on the host,
+      # e.g. CareerOS uses it as its chat fallback at http://shared-ollama:11434/v1.
+      edge:
+        aliases: [shared-ollama]
 
 networks:
   edge:
