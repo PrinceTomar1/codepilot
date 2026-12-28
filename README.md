@@ -9,7 +9,8 @@ performance problems, and missing test coverage — automatically on every PR, o
 
 ## Live Demo
 
-**https://codepilot-ai.up.railway.app**
+**Being moved to an always-on host:** the link goes here once the new deployment is up (see
+[Deployment](#deployment)).
 
 ## GitHub Repository
 
@@ -228,14 +229,21 @@ deployed chatbot.
 
 ## Deployment
 
-Live architecture: **Railway** end to end — frontend (static build served by nginx), backend,
-ai-service, PostgreSQL+pgvector, and Redis all run as Railway services in the same private network.
-See [`docs/deployment.md`](docs/deployment.md) for the full concrete setup steps, including exactly
-which environment variables each service needs.
+The live demo runs on a single always-on **Oracle Cloud "Always Free" Ampere VM**. It's free with
+no time limit, with no cold starts or instance-hour budget. Docker Compose runs the frontend,
+backend, ai-service, Postgres + pgvector and Redis. A shared Caddy reverse proxy provides
+automatic HTTPS and routes `/api/*` to the backend, so the SPA and API share one origin.
 
-The one deployment-specific thing worth knowing: several PaaS hosts (Railway confirmed) block
-outbound SMTP entirely on their free tier, so production email delivery uses `MAIL_PROVIDER=sendgrid`
-(an HTTP API, not SMTP) rather than the SMTP setup that works fine locally.
+Pushing to `master` redeploys automatically: a timer on the host pulls and rebuilds within five
+minutes. Postgres is backed up daily.
+
+[`deploy/README.md`](deploy/README.md) has the complete, reproducible setup:
+[`server-setup.sh`](deploy/server-setup.sh) for the host, the production
+[compose file](deploy/docker-compose.prod.yml), the [Caddyfile](deploy/edge/Caddyfile) and an
+annotated [`.env.example`](deploy/.env.example).
+
+The app is portable. [`docs/deployment.md`](docs/deployment.md) also documents running it on
+Railway, where it previously ran.
 
 ## Known limitations
 
@@ -247,12 +255,11 @@ outbound SMTP entirely on their free tier, so production email delivery uses `MA
   review" button is the workaround until that's built.
 - A repository renamed on GitHub after being connected (e.g. `owner/old-name` → `owner/new-name`)
   will 404 on PR review/reindex until reconnected — the app doesn't follow GitHub's redirect yet.
-- SendGrid's free tier caps at 100 emails/day — fine for real use, would need a paid tier only at
-  meaningfully higher signup volume.
-- On Railway's Hobby tier, a public domain that hasn't seen traffic in a while takes 4-6s to
-  answer the first request (edge routing warming up, not an app restart — the process stays up
-  the whole time), then responds normally after. Set `KEEP_WARM_URLS` on the backend to your
-  frontend and backend public URLs to keep the route warm; see `KeepWarmPinger`.
+- Email/password sign-up needs a mail provider (SMTP or SendGrid) to deliver the verification
+  code. "Continue with GitHub" accounts are verified by GitHub and need none.
+- On PaaS hosts whose edge routing goes cold (observed on Railway's Hobby tier: 4-6s for the
+  first request after a quiet period), set `KEEP_WARM_URLS`; see `KeepWarmPinger`. Not needed on
+  the always-on VM.
 
 ## Repo layout
 
@@ -261,6 +268,11 @@ backend/       Spring Boot API — see backend/README.md
 ai-service/    Python FastAPI RAG + agents service — see ai-service/README.md
 frontend/      React dashboard — see frontend/README.md
 docs/          ARCHITECTURE.md, database.md, rag.md, agents.md, deployment.md
-docker-compose.yml
+deploy/        production compose, Caddy reverse proxy, host setup script — see deploy/README.md
+docker-compose.yml   local development stack
 .env.example
 ```
+
+## License
+
+[MIT](LICENSE)

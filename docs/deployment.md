@@ -103,7 +103,14 @@ This is a skeleton, not a hardened production system — see `docs/ARCHITECTURE.
    would need to change before a much larger deployment (real job queue instead of an in-process
    `@Async` executor, proper ANN indexing/partitioning for pgvector, etc.).
 
-## Production deployment: Railway (all services)
+## Production deployment: single always-on VM (current)
+
+The live demo runs on one Oracle Cloud "Always Free" Ampere VM with Docker Compose and a shared
+Caddy reverse proxy. It includes automatic HTTPS, daily Postgres backups and pull-based
+auto-deploy on every push to `master`. The complete, step-by-step setup is in
+[`deploy/README.md`](../deploy/README.md).
+
+## Alternative: Railway (all services, previous deployment)
 
 Concrete steps for the actual chosen path — backend, ai-service, frontend, Postgres, and Redis
 all run as Railway services in the same project/private network. The frontend is a static Vite

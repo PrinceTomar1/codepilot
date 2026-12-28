@@ -1,0 +1,152 @@
+# Production stack for a single Linux host behind the shared Caddy reverse proxy in deploy/edge.
+# Target: an Oracle Cloud "Always Free" Ampere VM (Ubuntu, arm64) -- see deploy/README.md.
+#
+#   cd deploy && cp .env.example .env   # fill it in
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Differences from the root docker-compose.yml (which is for local development):
+# - No published ports. Postgres, Redis and the ai-service are reachable only inside this stack;
+#   the frontend and backend additionally join the external "edge" network, where Caddy
+#   terminates HTTPS and routes /api/* to the backend and everything else to the frontend.
+# - Frontend and API share one origin (the frontend is built with VITE_API_BASE_URL=/api), so
+#   there is no cross-origin traffic in normal use.
+# - Every secret is required from .env: nothing silently falls back to a dev default.
+# - No Mailpit. Mail goes to a real SMTP server or SendGrid, or is left unconfigured when
+#   GitHub sign-in is the only way in (GitHub-authenticated accounts are verified by GitHub).
+# - Ollama is opt-in (`--profile ollama`), as an unlimited local fallback for the hosted model.
+name: codepilot
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: codepilot
+      POSTGRES_USER: codepilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codepilot -d codepilot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Cache, rate-limit counters and webhook idempotency keys only -- nothing that needs to
+    # survive a restart, so no persistence and a hard memory cap.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ai-service:
+    build: ../ai-service
+    restart: unless-stopped
+    environment:
+      PORT: 8000
+      DATABASE_URL: postgresql://codepilot:${POSTGRES_PASSWORD}@postgres:5432/codepilot
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_DIM: 1536
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-gemini}
+      AI_FALLBACK_PROVIDER: ${AI_FALLBACK_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5-20250929}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b-instruct}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8080
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--Xms256m -Xmx1g -XX:+UseG1GC}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/codepilot
+      SPRING_DATASOURCE_USERNAME: codepilot
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      AI_SERVICE_URL: http://ai-service:8000
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in deploy/.env}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set APP_ENCRYPTION_KEY in deploy/.env}
+      CORS_ALLOWED_ORIGIN: https://${CODEPILOT_DOMAIN:?set CODEPILOT_DOMAIN in deploy/.env}
+      FRONTEND_URL: https://${CODEPILOT_DOMAIN}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_OAUTH_REDIRECT_URI: https://${CODEPILOT_DOMAIN}/api/auth/github/callback
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      SENDGRID_FROM_ADDRESS: ${SENDGRID_FROM_ADDRESS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    networks:
+      default:
+      edge:
+        aliases: [codepilot-backend]
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        # Same origin as the API (Caddy routes /api/* to the backend), so a relative base URL.
+        VITE_API_BASE_URL: /api
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      default:
+      edge:
+        aliases: [codepilot-frontend]
+
+  # Optional: `docker compose -f docker-compose.prod.yml --profile ollama up -d`, then once:
+  #   docker compose -f docker-compose.prod.yml exec ollama ollama pull qwen2.5:3b-instruct
+  # and set AI_FALLBACK_PROVIDER=ollama so a hosted-model rate limit falls back to it.
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    profiles: ["ollama"]
+    volumes:
+      - ollama_data:/root/.ollama
+
+networks:
+  edge:
+    external: true
+
+volumes:
+  postgres_data:
+  ollama_data:

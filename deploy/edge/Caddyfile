@@ -1,0 +1,36 @@
+# Routes are by hostname; both apps join the external "edge" Docker network under the aliases
+# used below (see each app's deploy/docker-compose.prod.yml).
+
+{$CODEPILOT_DOMAIN} {
+	encode zstd gzip
+
+	# Backend: REST API (including GitHub webhooks and the OAuth callback), health and API docs.
+	# Server-sent events from /api/... stream through unbuffered: Caddy flushes text/event-stream.
+	@backend path /api/* /actuator/health /swagger-ui* /swagger-ui/* /v3/api-docs*
+	handle @backend {
+		reverse_proxy codepilot-backend:8080
+	}
+
+	# Everything else is the single-page app (nginx falls back to index.html for client routes).
+	handle {
+		reverse_proxy codepilot-frontend:80
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+{$CAREEROS_API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy careeros-backend:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
