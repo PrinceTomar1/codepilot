@@ -21,7 +21,8 @@ The same host also serves other apps (e.g. CareerOS's API) behind the same Caddy
    can't be changed later and Always Free A1 capacity varies by region.
 2. **Compute → Instances → Create instance**
    - Image: **Canonical Ubuntu 24.04** (aarch64)
-   - Shape: **Ampere → VM.Standard.A1.Flex**, 4 OCPU / 24 GB (everything within Always Free)
+   - Shape: **Ampere → VM.Standard.A1.Flex**, **2 OCPU / 12 GB** (half the Always Free
+     allowance; see "Staying always-on" below for why not all of it)
    - Networking: create a new VCN with a public subnet, and assign a public IPv4 address
    - SSH keys: paste your public key
    - If you get "Out of capacity for shape", retry later or try another availability domain.
@@ -84,6 +85,17 @@ Check it:
 ```bash
 curl -s https://<CODEPILOT_DOMAIN>/actuator/health    # {"status":"UP"}
 ```
+
+## Staying always-on
+
+Oracle reclaims Always Free VMs that look idle. An A1 VM counts as idle when, over 7 days, **all**
+of these are true: CPU p95 < 20%, network < 20%, and **memory < 20%**
+([Oracle docs](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)).
+A demo app is mostly idle on CPU and network, so memory is what keeps it in use. On a 12 GB VM:
+- the two JVM backends, Postgres and the ai-service use roughly 2.5 GB
+- the Ollama fallback model, kept resident with `OLLAMA_KEEP_ALIVE=-1`, adds about 2 GB
+That stays comfortably above 2.4 GB (20%). On a 24 GB VM the same workload would sit under the
+threshold.
 
 ## Operating it
 

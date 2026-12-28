@@ -140,6 +140,11 @@ services:
     image: ollama/ollama:latest
     restart: unless-stopped
     profiles: ["ollama"]
+    environment:
+      # Keep the model resident instead of unloading it after 5 idle minutes: fallback answers
+      # start immediately, and on Oracle's Always Free A1 shape the steady memory use also keeps
+      # the VM above the "idle instance" reclamation threshold (see deploy/README.md).
+      OLLAMA_KEEP_ALIVE: "-1"
     volumes:
       - ollama_data:/root/.ollama
 
