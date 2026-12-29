@@ -11,6 +11,9 @@ performance problems, and missing test coverage — automatically on every PR, o
 
 **https://princetomar1.github.io/codepilot**
 
+It's hosted on free tiers, so after a quiet period the first visit takes about a minute while the
+server wakes up. The page shows a "starting the server" notice, and everything is fast after that.
+
 ## GitHub Repository
 
 **https://github.com/PrinceTomar1/codepilot**
@@ -228,14 +231,23 @@ deployed chatbot.
 
 ## Deployment
 
-Live architecture: **Railway** end to end — frontend (static build served by nginx), backend,
-ai-service, PostgreSQL+pgvector, and Redis all run as Railway services in the same private network.
-See [`docs/deployment.md`](docs/deployment.md) for the full concrete setup steps, including exactly
-which environment variables each service needs.
+The live demo runs entirely on free tiers:
+- **Render web services** for the backend and ai-service (Docker)
+- a **Render static site** for the frontend
+- **Neon** for Postgres + pgvector
+- a **Render Key Value** instance for Redis
 
-The one deployment-specific thing worth knowing: several PaaS hosts (Railway confirmed) block
-outbound SMTP entirely on their free tier, so production email delivery uses `MAIL_PROVIDER=sendgrid`
-(an HTTP API, not SMTP) rather than the SMTP setup that works fine locally.
+The free tier has no private networking and sleeps idle services, so:
+- the ai-service checks a shared `X-Internal-Token`
+- the frontend wakes both services as soon as the page loads, and shows a notice while it waits
+- the backend image ships a class data sharing archive, which halves JVM startup on the free tier's 0.1 CPU
+
+[`docs/deployment.md`](docs/deployment.md) lists every service setting and the gotchas, and also
+documents the earlier Railway setup.
+
+Several PaaS hosts (Railway confirmed) block outbound SMTP on their free tier. Production email
+uses `MAIL_PROVIDER=sendgrid` (an HTTP API) when needed. The demo instead uses
+`REQUIRE_EMAIL_VERIFICATION=false` plus "Continue with GitHub".
 
 ## Known limitations
 
@@ -247,8 +259,10 @@ outbound SMTP entirely on their free tier, so production email delivery uses `MA
   review" button is the workaround until that's built.
 - A repository renamed on GitHub after being connected (e.g. `owner/old-name` → `owner/new-name`)
   will 404 on PR review/reindex until reconnected — the app doesn't follow GitHub's redirect yet.
-- SendGrid's free tier caps at 100 emails/day — fine for real use, would need a paid tier only at
-  meaningfully higher signup volume.
+- SendGrid's free tier caps at 100 emails/day. That's fine for real use, and only meaningfully
+  higher signup volume would need a paid tier.
+- On free hosting the first request after 15 idle minutes waits for the services to wake (about a
+  minute). The frontend explains this with a banner.
 - On Railway's Hobby tier, a public domain that hasn't seen traffic in a while takes 4-6s to
   answer the first request (edge routing warming up, not an app restart — the process stays up
   the whole time), then responds normally after. Set `KEEP_WARM_URLS` on the backend to your
@@ -264,3 +278,7 @@ docs/          ARCHITECTURE.md, database.md, rag.md, agents.md, deployment.md
 docker-compose.yml
 .env.example
 ```
+
+## License
+
+[MIT](LICENSE)

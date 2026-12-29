@@ -103,7 +103,56 @@ This is a skeleton, not a hardened production system — see `docs/ARCHITECTURE.
    would need to change before a much larger deployment (real job queue instead of an in-process
    `@Async` executor, proper ANN indexing/partitioning for pgvector, etc.).
 
-## Production deployment: Railway (all services)
+## Production deployment: Render free tier + Neon (current live demo)
+
+The live demo costs nothing and needs no payment card:
+- **Render free web services:** `codepilot-api` (backend) and `codepilot-ai` (ai-service), both Docker.
+- **Render static site:** `codepilot` (frontend).
+- **Neon free Postgres + pgvector** in the same region (Singapore).
+- **Render free Key Value** for Redis.
+
+Free services sleep after 15 idle minutes, and the free tier has no private networking. These
+settings make that work:
+
+| Concern | How it's handled |
+|---|---|
+| ai-service has a public URL | Set the same random value as `INTERNAL_API_TOKEN` on the ai-service and `AI_SERVICE_TOKEN` on the backend. Every ai-service route except `/health` then requires the `X-Internal-Token` header |
+| Cold starts | The frontend pings both services the moment the page loads (`VITE_AI_SERVICE_URL` enables the ai-service ping) and shows a "starting the server" banner while they wake. `KEEP_WARM_URLS=<ai-service>/health` on the backend wakes the ai-service with it and keeps it awake exactly as long as the backend is |
+| Slow JVM start on 0.1 CPU | The backend image has a class data sharing archive from a build-time training run (see `backend/Dockerfile`): ~92 s → ~41 s on Render. `SPRING_MAIN_LAZY_INITIALIZATION=true` is also set |
+| 512 MB memory | `JAVA_OPTS=-Xmx300m -Xss512k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1` and `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5` |
+| One free Key Value per workspace | The instance can be shared with another app: `SPRING_DATA_REDIS_DATABASE=1` puts CodePilot's keys in their own logical database |
+| No mail provider | `REQUIRE_EMAIL_VERIFICATION=false`: email/password accounts work immediately. "Continue with GitHub" accounts are verified by GitHub |
+| Free-tier LLM quota | `GEMINI_MODEL=gemini-flash-lite-latest`: the Flash-Lite family has a far larger free daily quota than Flash. A dedicated Google project keeps it separate from other apps |
+
+Service settings:
+
+- **ai-service** (Docker, root `ai-service`, health check `/health`)
+  - `DATABASE_URL`: Neon connection string, `?sslmode=require`
+  - `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`
+  - `EMBEDDING_PROVIDER=local`, `EMBEDDING_DIM=1536`
+  - `INTERNAL_API_TOKEN`
+- **backend** (Docker, root `backend`, health check `/actuator/health`)
+  - `SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>/<db>?sslmode=require`, plus `_USERNAME` / `_PASSWORD`
+  - `SPRING_REDIS_HOST` / `_PORT`
+  - `AI_SERVICE_URL`, `AI_SERVICE_TOKEN`, `KEEP_WARM_URLS`
+  - `JWT_SECRET`, `APP_ENCRYPTION_KEY`
+  - `CORS_ALLOWED_ORIGIN` and `FRONTEND_URL`: the static site URL
+  - `GITHUB_CLIENT_ID` / `_SECRET`, `GITHUB_OAUTH_REDIRECT_URI=<backend>/api/auth/github/callback`
+  - plus the settings in the table above
+- **frontend** (static site, root `frontend`)
+  - build: `npm ci && npm run build`, publish directory: `dist`
+  - `VITE_API_BASE_URL=<backend>/api`, `VITE_AI_SERVICE_URL=<ai-service>`
+  - A **rewrite rule** `/* → /index.html` so deep links survive a refresh
+
+Gotchas seen in practice:
+- A Render build can fail with HTTP 429 from Maven Central. Render's build hosts share IPs, so
+  the limit is transient; redeploying succeeds.
+- With a root directory set, Render only redeploys a service when a commit touches files
+  under it.
+- The very first request to a sleeping service can get an immediate 502; later ones are held
+  until it's up. The frontend's health polling retries through both.
+
+## Alternative: Railway (all services, previous deployment)
 
 Concrete steps for the actual chosen path — backend, ai-service, frontend, Postgres, and Redis
 all run as Railway services in the same project/private network. The frontend is a static Vite
