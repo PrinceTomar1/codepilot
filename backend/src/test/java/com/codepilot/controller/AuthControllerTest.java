@@ -48,6 +48,9 @@ class AuthControllerTest {
     private GitHubOAuthService gitHubOAuthService;
 
     @MockBean
+    private com.codepilot.service.EmailService emailService;
+
+    @MockBean
     private JwtAuthFilter jwtAuthFilter;
 
     @MockBean
@@ -97,5 +100,18 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").value("fake-jwt-token"))
                 .andExpect(jsonPath("$.user.email").value("bob@example.com"));
+    }
+
+    @Test
+    void options_reportsWhichSignInMethodsWork() throws Exception {
+        when(emailService.isEnabled()).thenReturn(false);
+        when(gitHubOAuthService.isConfigured()).thenReturn(true);
+        when(authService.isVerificationRequired()).thenReturn(false);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/auth/options"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.emailEnabled").value(false))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.githubEnabled").value(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.emailVerificationRequired").value(false));
     }
 }

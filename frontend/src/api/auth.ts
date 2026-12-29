@@ -1,5 +1,6 @@
 import { apiClient } from './client'
 import type {
+  AuthOptions,
   AuthResponse,
   LoginRequest,
   MessageResponse,
@@ -7,6 +8,11 @@ import type {
   RegisterResponse,
   User,
 } from '../types'
+
+export async function getAuthOptions(): Promise<AuthOptions> {
+  const { data } = await apiClient.get<AuthOptions>('/auth/options')
+  return data
+}
 
 export async function login(payload: LoginRequest): Promise<AuthResponse> {
   const { data } = await apiClient.post<AuthResponse>('/auth/login', payload)

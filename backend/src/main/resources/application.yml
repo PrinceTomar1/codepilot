@@ -111,6 +111,9 @@ app:
   keep-warm:
     urls: ${KEEP_WARM_URLS:}
   mail:
+    # false = no mail provider: nothing is sent, and the frontend hides the email-only flows
+    # (sign-in codes, password reset, resend verification) via GET /api/auth/options.
+    enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@codepilot.local}
     # "smtp" (default) talks to whatever MAIL_HOST/PORT above point at -- Mailpit locally. "sendgrid"
     # calls SendGrid's HTTP API instead: several PaaS providers (Railway among them) block outbound

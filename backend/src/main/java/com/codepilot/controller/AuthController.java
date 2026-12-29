@@ -1,5 +1,6 @@
 package com.codepilot.controller;
 
+import com.codepilot.dto.auth.AuthOptionsResponse;
 import com.codepilot.dto.auth.AuthResponse;
 import com.codepilot.dto.auth.LoginCodeRequest;
 import com.codepilot.dto.auth.LoginRequest;
@@ -13,6 +14,7 @@ import com.codepilot.dto.auth.VerifyCodeRequest;
 import com.codepilot.exception.ApiException;
 import com.codepilot.security.UserPrincipal;
 import com.codepilot.service.AuthService;
+import com.codepilot.service.EmailService;
 import com.codepilot.service.GitHubOAuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,6 +47,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final GitHubOAuthService gitHubOAuthService;
+    private final EmailService emailService;
 
     @Value("${app.frontend-url}")
     private String frontendUrl;
@@ -92,6 +95,13 @@ public class AuthController {
     @PostMapping("/reset-password")
     public ResponseEntity<AuthResponse> resetPasswordWithCode(@Valid @RequestBody ResetPasswordWithCodeRequest request) {
         return ResponseEntity.ok(authService.resetPasswordWithCode(request.email(), request.code(), request.newPassword()));
+    }
+
+    /** Public: lets the sign-in pages show only the methods this deployment supports. */
+    @GetMapping("/options")
+    public ResponseEntity<AuthOptionsResponse> options() {
+        return ResponseEntity.ok(new AuthOptionsResponse(
+                emailService.isEnabled(), gitHubOAuthService.isConfigured(), authService.isVerificationRequired()));
     }
 
     @GetMapping("/me")

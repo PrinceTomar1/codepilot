@@ -4,11 +4,18 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import * as authApi from '../api/auth'
 import { AuthProvider } from '../context/AuthContext'
+import { resetAuthOptionsCache } from '../lib/authOptions'
 import RegisterPage from './RegisterPage'
 
 const user = { id: 'u1', email: 'dev@example.com', name: 'Dev' }
 
 async function signUp() {
+  vi.spyOn(authApi, 'getAuthOptions').mockResolvedValue({
+    emailEnabled: true,
+    githubEnabled: false,
+    emailVerificationRequired: true,
+  })
+  resetAuthOptionsCache()
   const ui = userEvent.setup()
   render(
     <MemoryRouter>
