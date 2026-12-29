@@ -69,3 +69,19 @@ async def test_fast_false_does_not_set_thinking_config():
 
     config = client._gemini_client.aio.models.generate_content.call_args.kwargs["config"]
     assert config.thinking_config is None
+
+
+async def test_latest_aliases_get_the_current_thinking_shape():
+    # Regression: "gemini-flash-lite-latest" doesn't start with "gemini-3", so it used to get
+    # thinking_budget=0, which the current models behind the alias reject with a 400.
+    for model in ("gemini-flash-lite-latest", "gemini-flash-latest", "models/gemini-pro-latest", "gemini-4-flash"):
+        client = LLMClient(_settings(GEMINI_MODEL=model))
+        client._gemini_client = AsyncMock()
+        client._gemini_client.aio.models.generate_content.return_value = _mock_response()
+
+        await client.complete(system="s", user="u", fast=True)
+
+        config = client._gemini_client.aio.models.generate_content.call_args.kwargs["config"]
+        assert config.thinking_config.thinking_level == genai_types.ThinkingLevel.MINIMAL, model
+        assert config.thinking_config.thinking_budget is None, model
+
