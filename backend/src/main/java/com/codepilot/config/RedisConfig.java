@@ -30,6 +30,10 @@ public class RedisConfig {
     public RedisConnectionFactory redisConnectionFactory(RedisProperties properties) {
         RedisStandaloneConfiguration standalone =
                 new RedisStandaloneConfiguration(properties.getHost(), properties.getPort());
+        // Honour spring.data.redis.database (SPRING_DATA_REDIS_DATABASE): building the factory by
+        // hand bypasses Boot's auto-configuration, which is what normally applies it. Lets this app
+        // share one Redis instance with another app in a separate logical database.
+        standalone.setDatabase(properties.getDatabase());
         if (properties.getPassword() != null && !properties.getPassword().isBlank()) {
             standalone.setPassword(properties.getPassword());
         }
