@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestLoginCode, verifyLoginCode } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
+import EmailUnavailableNotice from '../components/EmailUnavailableNotice'
+import { useAuthOptions } from '../lib/authOptions'
 import { getErrorMessage } from '../lib/utils'
 
 type Step = 'email' | 'code'
@@ -12,6 +14,7 @@ type Step = 'email' | 'code'
  * flips emailVerified; this one goes through loginWithToken() exactly like password login does).
  */
 export default function LoginWithCodePage() {
+  const authOptions = useAuthOptions()
   const { loginWithToken } = useAuth()
   const navigate = useNavigate()
 
@@ -58,6 +61,10 @@ export default function LoginWithCodePage() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (authOptions && !authOptions.emailEnabled) {
+    return <EmailUnavailableNotice title="Sign in with a code" />
   }
 
   return (

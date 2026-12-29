@@ -28,6 +28,9 @@ public class EmailService {
     @Value("${app.mail.provider}")
     private String provider;
 
+    @Value("${app.mail.enabled:true}")
+    private boolean enabled = true;
+
     @Value("${app.mail.sendgrid.api-key}")
     private String sendgridApiKey;
 
@@ -100,7 +103,16 @@ public class EmailService {
     // same sender/pipeline, minutes apart. Every send now includes a real plain-text part
     // (multipart/alternative), which meaningfully improves inbox placement across mail providers
     // regardless of content -- not just for the one template that happened to get caught.
+    /** False when the deployment has no mail provider (MAIL_ENABLED=false). */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
     private boolean send(String toEmail, String subject, String text, String html) {
+        if (!enabled) {
+            log.info("Email delivery is disabled (MAIL_ENABLED=false); not sending \"{}\"", subject);
+            return false;
+        }
         if ("sendgrid".equalsIgnoreCase(provider)) {
             return sendViaSendgrid(toEmail, subject, text, html);
         }

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { requestLoginCode, resetPasswordWithCode } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
+import EmailUnavailableNotice from '../components/EmailUnavailableNotice'
+import { useAuthOptions } from '../lib/authOptions'
 import { getErrorMessage } from '../lib/utils'
 
 type Step = 'email' | 'code'
@@ -14,6 +16,7 @@ type Step = 'email' | 'code'
  * everything a normal login does.
  */
 export default function ResetPasswordPage() {
+  const authOptions = useAuthOptions()
   const { loginWithToken } = useAuth()
   const navigate = useNavigate()
 
@@ -70,6 +73,10 @@ export default function ResetPasswordPage() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (authOptions && !authOptions.emailEnabled) {
+    return <EmailUnavailableNotice title="Reset your password" />
   }
 
   return (

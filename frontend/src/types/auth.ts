@@ -27,6 +27,13 @@ export interface RegisterResponse {
   verificationRequired?: boolean
 }
 
+/** Which sign-in methods this deployment supports (GET /api/auth/options). */
+export interface AuthOptions {
+  emailEnabled: boolean
+  githubEnabled: boolean
+  emailVerificationRequired: boolean
+}
+
 export interface MessageResponse {
   message: string
 }

@@ -50,6 +50,10 @@ public class AuthService {
     @Value("${app.login-otp.token-expiration-ms}")
     private long loginCodeExpirationMs;
 
+    public boolean isVerificationRequired() {
+        return verificationRequired;
+    }
+
     private static String generateVerificationCode() {
         return "%06d".formatted(RANDOM.nextInt(1_000_000));
     }
