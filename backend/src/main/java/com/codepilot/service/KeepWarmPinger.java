@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -27,6 +28,9 @@ import java.util.List;
  * deployment that isn't seeing this, no code change needed to opt out.
  */
 @Component
+// Always created at startup, even with spring.main.lazy-initialization=true (used on hosts with
+// slow cold starts): nothing injects this bean, so a lazy one would never schedule its pings.
+@Lazy(false)
 public class KeepWarmPinger {
 
     private static final Logger log = LoggerFactory.getLogger(KeepWarmPinger.class);
