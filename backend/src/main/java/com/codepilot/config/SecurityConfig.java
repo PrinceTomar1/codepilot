@@ -3,6 +3,7 @@ package com.codepilot.config;
 import com.codepilot.security.JwtAuthFilter;
 import com.codepilot.security.RateLimitFilter;
 import com.codepilot.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -94,6 +95,12 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(restAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> auth
+                        // The chatbot streams answers through SseEmitter, whose completion re-enters
+                        // the servlet as an ASYNC dispatch without the original SecurityContext, so it
+                        // was rejected and logged a spurious AccessDeniedException after every stream.
+                        // The request itself was already authorized on its first (REQUEST) dispatch,
+                        // so ASYNC and ERROR dispatches of it are let through.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         // More specific than the /api/auth/** permitAll below, so this one wins:
                         // this endpoint reads @AuthenticationPrincipal and must actually require auth.
                         .requestMatchers("/api/auth/me").authenticated()
