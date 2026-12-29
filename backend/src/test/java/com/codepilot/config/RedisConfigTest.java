@@ -45,4 +45,17 @@ class RedisConfigTest {
         assertThat(factory.getHostName()).isEqualTo("redis.internal");
         assertThat(factory.getPort()).isEqualTo(6380);
     }
+
+    @Test
+    void connectionFactoryUsesTheConfiguredLogicalDatabase() {
+        RedisProperties properties = new RedisProperties();
+        properties.setHost("redis.internal");
+        properties.setPort(6379);
+        properties.setDatabase(1);
+
+        LettuceConnectionFactory factory =
+                (LettuceConnectionFactory) new RedisConfig().redisConnectionFactory(properties);
+
+        assertThat(factory.getDatabase()).isEqualTo(1);
+    }
 }
