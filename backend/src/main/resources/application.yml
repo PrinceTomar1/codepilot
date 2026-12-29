@@ -125,6 +125,13 @@ app:
       # app.sendgrid.com/settings/sender_auth -- SendGrid 403s anything else. Deliberately separate
       # from MAIL_FROM (the SMTP sender) since that's very unlikely to be the same verified address.
       from: ${SENDGRID_FROM_ADDRESS:}
+    # "brevo": Brevo's HTTP API (free tier, no card). Hosts such as Render's free tier block outbound
+    # SMTP ports, so an HTTPS API is the only way to send there. The sender must be verified in
+    # Brevo (app.brevo.com/senders/list).
+    brevo:
+      api-key: ${BREVO_API_KEY:}
+      sender-email: ${BREVO_SENDER_EMAIL:}
+      sender-name: ${BREVO_SENDER_NAME:CodePilot}
   verification:
     # false = email/password accounts are usable immediately, without a verification email. For
     # demo deployments with no mail provider ("Continue with GitHub" accounts are always verified).

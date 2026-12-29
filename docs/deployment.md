@@ -121,7 +121,7 @@ settings make that work:
 | Slow JVM start on 0.1 CPU | The backend image has a class data sharing archive from a build-time training run (see `backend/Dockerfile`): ~92 s → ~41 s on Render. `SPRING_MAIN_LAZY_INITIALIZATION=true` is also set |
 | 512 MB memory | `JAVA_OPTS=-Xmx300m -Xss512k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1` and `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5` |
 | One free Key Value per workspace | The instance can be shared with another app: `SPRING_DATA_REDIS_DATABASE=1` puts CodePilot's keys in their own logical database |
-| No mail provider | `REQUIRE_EMAIL_VERIFICATION=false`: email/password accounts work immediately. "Continue with GitHub" accounts are verified by GitHub |
+| No outbound SMTP on the free tier | Ports 465/587 are blocked, so email goes through Brevo's HTTPS API: `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (a verified Brevo sender). Brevo's free tier is 300 emails/day, no card. Without a provider, `MAIL_ENABLED=false` hides the email-only options (sign-in codes, password reset) and `REQUIRE_EMAIL_VERIFICATION=false` makes email/password accounts usable immediately |
 | Free-tier LLM quota | `GEMINI_MODEL=gemini-flash-lite-latest`: the Flash-Lite family has a far larger free daily quota than Flash. A dedicated Google project keeps it separate from other apps |
 
 Service settings:

@@ -115,6 +115,22 @@ public class WebClientConfig {
                 .build();
     }
 
+    /** Brevo's transactional email API -- HTTPS, so it works where outbound SMTP is blocked. */
+    @Bean
+    public WebClient brevoWebClient() {
+        HttpClient httpClient = HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, TIMEOUT_MS)
+                .responseTimeout(java.time.Duration.ofMillis(TIMEOUT_MS))
+                .doOnConnected(conn -> conn
+                        .addHandlerLast(new ReadTimeoutHandler(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                        .addHandlerLast(new WriteTimeoutHandler(TIMEOUT_MS, TimeUnit.MILLISECONDS)));
+
+        return WebClient.builder()
+                .baseUrl("https://api.brevo.com")
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
+    }
+
     @Bean
     public WebClient gitHubWebClient() {
         HttpClient httpClient = HttpClient.create()

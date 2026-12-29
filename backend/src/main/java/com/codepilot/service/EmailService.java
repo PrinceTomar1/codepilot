@@ -20,6 +20,7 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
     private final WebClient sendgridWebClient;
+    private final WebClient brevoWebClient;
 
     @Value("${app.mail.from}")
     private String fromAddress;
@@ -37,12 +38,24 @@ public class EmailService {
     @Value("${app.mail.sendgrid.from}")
     private String sendgridFromAddress;
 
+    @Value("${app.mail.brevo.api-key:}")
+    private String brevoApiKey;
+
+    @Value("${app.mail.brevo.sender-email:}")
+    private String brevoSenderEmail;
+
+    @Value("${app.mail.brevo.sender-name:CodePilot}")
+    private String brevoSenderName;
+
     @Value("${app.frontend-url}")
     private String frontendUrl;
 
-    public EmailService(JavaMailSender mailSender, @Qualifier("sendgridWebClient") WebClient sendgridWebClient) {
+    public EmailService(JavaMailSender mailSender,
+                        @Qualifier("sendgridWebClient") WebClient sendgridWebClient,
+                        @Qualifier("brevoWebClient") WebClient brevoWebClient) {
         this.mailSender = mailSender;
         this.sendgridWebClient = sendgridWebClient;
+        this.brevoWebClient = brevoWebClient;
     }
 
     /**
@@ -116,6 +129,9 @@ public class EmailService {
         if ("sendgrid".equalsIgnoreCase(provider)) {
             return sendViaSendgrid(toEmail, subject, text, html);
         }
+        if ("brevo".equalsIgnoreCase(provider)) {
+            return sendViaBrevo(toEmail, subject, text, html);
+        }
         return sendViaSmtp(toEmail, subject, text, html);
     }
 
@@ -131,6 +147,33 @@ public class EmailService {
             return true;
         } catch (Exception e) {
             log.error("Failed to send email to {} via SMTP", toEmail, e);
+            return false;
+        }
+    }
+
+    private boolean sendViaBrevo(String toEmail, String subject, String text, String html) {
+        // The sender must be verified in Brevo (Senders) or Brevo rejects the message.
+        if (brevoApiKey == null || brevoApiKey.isBlank() || brevoSenderEmail == null || brevoSenderEmail.isBlank()) {
+            log.error("Cannot send via Brevo: BREVO_API_KEY and BREVO_SENDER_EMAIL must both be set");
+            return false;
+        }
+        try {
+            brevoWebClient.post()
+                    .uri("/v3/smtp/email")
+                    .header("api-key", brevoApiKey)
+                    .header("accept", "application/json")
+                    .bodyValue(Map.of(
+                            "sender", Map.of("name", brevoSenderName, "email", brevoSenderEmail),
+                            "to", List.of(Map.of("email", toEmail)),
+                            "subject", subject,
+                            "textContent", text,
+                            "htmlContent", html))
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block();
+            return true;
+        } catch (Exception e) {
+            log.error("Failed to send email to {} via Brevo", toEmail, e);
             return false;
         }
     }
