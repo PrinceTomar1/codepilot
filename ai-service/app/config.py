@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen2.5:7b-instruct"
 
+    # Shared secret the backend sends as X-Internal-Token. Leave unset when this service is only
+    # reachable on a private network; set it whenever the service has a public URL (e.g. a PaaS
+    # free tier without private networking) so nobody else can spend the LLM quota or index repos.
+    INTERNAL_API_TOKEN: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

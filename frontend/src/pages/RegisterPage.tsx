@@ -18,6 +18,8 @@ export default function RegisterPage() {
     string | null
   >(null)
   const [verified, setVerified] = useState(false)
+  // false when the server created a usable account straight away (no verification email).
+  const [needsVerification, setNeedsVerification] = useState(true)
 
   const validate = (): string | null => {
     if (!name.trim()) return 'Please enter your name.'
@@ -39,12 +41,13 @@ export default function RegisterPage() {
     setError(null)
     setIsSubmitting(true)
     try {
-      const message = await register({
+      const result = await register({
         name: name.trim(),
         email: email.trim(),
         password,
       })
-      setConfirmationMessage(message)
+      setNeedsVerification(result.verificationRequired)
+      setConfirmationMessage(result.message)
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -56,17 +59,17 @@ export default function RegisterPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
         <div className="w-full max-w-sm text-center">
-          <span className="text-3xl">{verified ? '✅' : '📬'}</span>
+          <span className="text-3xl">{verified || !needsVerification ? '✅' : '📬'}</span>
           <h1 className="mt-4 text-xl font-semibold text-slate-100">
-            {verified ? 'Email verified' : 'Check your email'}
+            {!needsVerification ? 'Account created' : verified ? 'Email verified' : 'Check your email'}
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            {verified
+            {verified || !needsVerification
               ? 'You can sign in now.'
               : confirmationMessage}
           </p>
 
-          {!verified && (
+          {needsVerification && !verified && (
             <div className="mt-6">
               <VerifyCodeForm email={email} onVerified={() => setVerified(true)} />
             </div>

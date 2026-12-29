@@ -68,6 +68,8 @@ services:
       EMBEDDING_DIM: 1536
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      # Documented in .env.example but previously never forwarded, so setting it had no effect.
+      AI_FALLBACK_PROVIDER: ${AI_FALLBACK_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5-20250929}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

@@ -27,14 +27,19 @@ public class WebClientConfig {
     // (PrReviewService), so nothing user-facing blocks on this longer budget.
     private static final int REVIEW_TIMEOUT_MS = 180_000;
 
+    /** Header carrying the shared secret the ai-service checks when it has a public URL. */
+    static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+
     @Bean
-    public WebClient aiServiceWebClient(@Value("${app.ai-service.base-url}") String baseUrl) {
-        return buildAiServiceWebClient(baseUrl, TIMEOUT_MS);
+    public WebClient aiServiceWebClient(@Value("${app.ai-service.base-url}") String baseUrl,
+                                        @Value("${app.ai-service.token:}") String token) {
+        return buildAiServiceWebClient(baseUrl, token, TIMEOUT_MS);
     }
 
     @Bean
-    public WebClient aiServiceReviewWebClient(@Value("${app.ai-service.base-url}") String baseUrl) {
-        return buildAiServiceWebClient(baseUrl, REVIEW_TIMEOUT_MS);
+    public WebClient aiServiceReviewWebClient(@Value("${app.ai-service.base-url}") String baseUrl,
+                                              @Value("${app.ai-service.token:}") String token) {
+        return buildAiServiceWebClient(baseUrl, token, REVIEW_TIMEOUT_MS);
     }
 
     /**
@@ -46,18 +51,23 @@ public class WebClientConfig {
      * {@code SseEmitter}'s own timeout in QaService.
      */
     @Bean
-    public WebClient aiServiceStreamWebClient(@Value("${app.ai-service.base-url}") String baseUrl) {
+    public WebClient aiServiceStreamWebClient(@Value("${app.ai-service.base-url}") String baseUrl,
+                                              @Value("${app.ai-service.token:}") String token) {
         HttpClient httpClient = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, TIMEOUT_MS);
 
-        return WebClient.builder()
+        return withInternalToken(WebClient.builder(), token)
                 .baseUrl(baseUrl)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
                 .build();
     }
 
-    private WebClient buildAiServiceWebClient(String baseUrl, int timeoutMs) {
+    private static WebClient.Builder withInternalToken(WebClient.Builder builder, String token) {
+        return token == null || token.isBlank() ? builder : builder.defaultHeader(INTERNAL_TOKEN_HEADER, token);
+    }
+
+    private WebClient buildAiServiceWebClient(String baseUrl, String token, int timeoutMs) {
         HttpClient httpClient = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.min(timeoutMs, TIMEOUT_MS))
                 .responseTimeout(java.time.Duration.ofMillis(timeoutMs))
@@ -65,7 +75,7 @@ public class WebClientConfig {
                         .addHandlerLast(new ReadTimeoutHandler(timeoutMs, TimeUnit.MILLISECONDS))
                         .addHandlerLast(new WriteTimeoutHandler(timeoutMs, TimeUnit.MILLISECONDS)));
 
-        return WebClient.builder()
+        return withInternalToken(WebClient.builder(), token)
                 .baseUrl(baseUrl)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))

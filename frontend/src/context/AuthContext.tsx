@@ -28,7 +28,7 @@ interface AuthContextValue {
   isInitializing: boolean
   login: (payload: LoginRequest) => Promise<void>
   loginWithToken: (token: string) => Promise<void>
-  register: (payload: RegisterRequest) => Promise<string>
+  register: (payload: RegisterRequest) => Promise<{ message: string; verificationRequired: boolean }>
   logout: () => void
 }
 
@@ -94,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(async (payload: RegisterRequest) => {
     const response = await authApi.register(payload)
-    return response.message
+    // Older backends don't send the flag; they always required verification.
+    return { message: response.message, verificationRequired: response.verificationRequired !== false }
   }, [])
 
   const logout = useCallback(() => {
