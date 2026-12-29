@@ -9,7 +9,7 @@ performance problems, and missing test coverage — automatically on every PR, o
 
 ## Live Demo
 
-**https://codepilot-ai.up.railway.app**
+**https://princetomar1.github.io/codepilot**
 
 ## GitHub Repository
 
