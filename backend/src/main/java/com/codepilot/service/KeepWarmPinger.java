@@ -47,9 +47,12 @@ public class KeepWarmPinger {
     }
 
     /** Fires every 5 minutes -- comfortably inside whatever window a host's edge considers a
-     * route "cold" again, without generating meaningful load. Fire-and-forget: a failed ping is
-     * logged, never thrown, since this must never affect the app's own health. */
-    @Scheduled(fixedRate = 5 * 60 * 1000, initialDelay = 60 * 1000)
+     * route "cold" again, without generating meaningful load. The first ping goes out a few
+     * seconds after startup: on hosts that put idle services to sleep (e.g. Render's free tier),
+     * pointing this at the ai-service's /health wakes it in parallel with the backend's own
+     * startup and keeps it awake exactly as long as the backend is. Fire-and-forget: a failed
+     * ping is logged, never thrown, since this must never affect the app's own health. */
+    @Scheduled(fixedRate = 5 * 60 * 1000, initialDelay = 5 * 1000)
     public void ping() {
         for (String url : urls) {
             webClient.get()

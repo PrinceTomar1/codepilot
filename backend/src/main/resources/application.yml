@@ -92,6 +92,9 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   ai-service:
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    # Shared secret sent to the ai-service as X-Internal-Token (its INTERNAL_API_TOKEN). Needed
+    # whenever the ai-service has a public URL; leave empty on a private network.
+    token: ${AI_SERVICE_TOKEN:}
   encryption:
     key: ${APP_ENCRYPTION_KEY:dev-only-insecure-encryption-key-change-me}
   cors:
@@ -120,6 +123,9 @@ app:
       # from MAIL_FROM (the SMTP sender) since that's very unlikely to be the same verified address.
       from: ${SENDGRID_FROM_ADDRESS:}
   verification:
+    # false = email/password accounts are usable immediately, without a verification email. For
+    # demo deployments with no mail provider ("Continue with GitHub" accounts are always verified).
+    required: ${REQUIRE_EMAIL_VERIFICATION:true}
     token-expiration-ms: ${VERIFICATION_TOKEN_EXPIRATION_MS:86400000}
   login-otp:
     # Deliberately much shorter than the email-verification window above (10 min by default) --

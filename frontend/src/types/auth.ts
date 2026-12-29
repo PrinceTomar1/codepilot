@@ -23,6 +23,8 @@ export interface RegisterRequest {
 export interface RegisterResponse {
   user: User
   message: string
+  /** false when the account is usable immediately (the server has email verification switched off). */
+  verificationRequired?: boolean
 }
 
 export interface MessageResponse {

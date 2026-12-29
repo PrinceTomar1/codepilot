@@ -61,7 +61,8 @@ class AuthControllerTest {
         UUID userId = UUID.randomUUID();
         RegisterResponse response = new RegisterResponse(
                 new UserDto(userId, "alice@example.com", "Alice"),
-                "Account created. Check your email to verify your address before signing in.");
+                "Account created. Check your email to verify your address before signing in.",
+                true);
         when(authService.register(any())).thenReturn(response);
 
         RegisterRequest request = new RegisterRequest("alice@example.com", "password123", "Alice");

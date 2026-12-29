@@ -76,6 +76,33 @@ class AuthServiceTest {
     }
 
     @Test
+    void registerWithVerificationSwitchedOffCreatesAUsableAccountAndSendsNoEmail() {
+        ReflectionTestUtils.setField(authService, "verificationRequired", false);
+        when(userRepository.existsByEmail("dana@example.com")).thenReturn(false);
+
+        RegisterResponse response = authService.register(new RegisterRequest("Dana@Example.com", "password123", "Dana"));
+
+        org.mockito.ArgumentCaptor<com.codepilot.entity.User> saved = org.mockito.ArgumentCaptor.forClass(com.codepilot.entity.User.class);
+        org.mockito.Mockito.verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().isEmailVerified()).isTrue();
+        assertThat(saved.getValue().getEmail()).isEqualTo("dana@example.com");
+        assertThat(saved.getValue().getVerificationCode()).isNull();
+        assertThat(response.verificationRequired()).isFalse();
+        assertThat(response.message()).isEqualTo("Account created. You can sign in now.");
+        org.mockito.Mockito.verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void registerRequiresVerificationByDefault() {
+        when(userRepository.existsByEmail("erin@example.com")).thenReturn(false);
+        when(emailService.sendVerificationEmail(eq("erin@example.com"), anyString(), anyString())).thenReturn(true);
+
+        RegisterResponse response = authService.register(new RegisterRequest("erin@example.com", "password123", "Erin"));
+
+        assertThat(response.verificationRequired()).isTrue();
+    }
+
+    @Test
     void registerReportsFailureWhenEmailDoesNotSend() {
         when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
         when(emailService.sendVerificationEmail(eq("bob@example.com"), anyString(), anyString())).thenReturn(false);

@@ -40,6 +40,9 @@ public class AuthService {
     @Value("${app.verification.token-expiration-ms}")
     private long verificationTokenExpirationMs;
 
+    @Value("${app.verification.required:true}")
+    private boolean verificationRequired = true;
+
     // Deliberately much shorter than the verification code's 24h -- a login code stands in for a
     // password on every use, not just once during signup/recovery, so it should be dead again
     // well before anyone but the requester has a realistic chance to use a copy of it (an email
@@ -55,6 +58,16 @@ public class AuthService {
     public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.email().toLowerCase())) {
             throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
+
+        if (!verificationRequired) {
+            User user = userRepository.save(User.builder()
+                    .email(request.email().toLowerCase())
+                    .passwordHash(passwordEncoder.encode(request.password()))
+                    .name(request.name())
+                    .emailVerified(true)
+                    .build());
+            return new RegisterResponse(toDto(user), "Account created. You can sign in now.", false);
         }
 
         String token = UUID.randomUUID().toString();
@@ -79,7 +92,7 @@ public class AuthService {
                 : "Account created, but we couldn't send the verification email right now. "
                         + "Use \"Resend verification email\" in a moment to try again.";
 
-        return new RegisterResponse(toDto(user), message);
+        return new RegisterResponse(toDto(user), message, true);
     }
 
     public AuthResponse login(LoginRequest request) {

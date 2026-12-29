@@ -10,6 +10,8 @@ import logging
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
+import hmac
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -68,6 +70,22 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
     return JSONResponse(status_code=500, content={"error": "Internal server error"})
+
+
+# --- Internal-token check ------------------------------------------------------
+# Paths that stay open even when INTERNAL_API_TOKEN is set: the host's health checks and
+# wake-up pings need them, and they expose nothing.
+_PUBLIC_PATHS = {"/health"}
+
+
+@app.middleware("http")
+async def require_internal_token(request: Request, call_next):
+    expected = get_settings().INTERNAL_API_TOKEN
+    if expected and request.url.path not in _PUBLIC_PATHS:
+        provided = request.headers.get("x-internal-token", "")
+        if not hmac.compare_digest(provided.encode(), expected.encode()):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+    return await call_next(request)
 
 
 # --- Routers -----------------------------------------------------------------
