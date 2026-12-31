@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMN_WIDTH, ROW_HEIGHT, getConnectedNodeIds, getConnections, layoutNodes } from './ArchitectureGraph'
+import { COLUMN_WIDTH, ROW_HEIGHT, coreNodeIds, getConnectedNodeIds, getConnections, layoutNodes } from './ArchitectureGraph'
 
 describe('layoutNodes', () => {
   it('places every node in the input', () => {
@@ -138,5 +138,46 @@ describe('getConnectedNodeIds', () => {
 
   it('an isolated node with no edges is connected only to itself', () => {
     expect(getConnectedNodeIds('lonely.ts', edges)).toEqual(new Set(['lonely.ts']))
+  })
+})
+
+describe('coreNodeIds', () => {
+  const nodes = [
+    '.github/CODEOWNERS',
+    'README.md',
+    'docs/conf.py',
+    'src/requests/__init__.py',
+    'src/requests/api.py',
+    'src/requests/sessions.py',
+    'tests/test_requests.py',
+  ]
+
+  it('picks every file of the directory with the most connections, connected or not', () => {
+    const edges = [
+      { source: 'src/requests/__init__.py', target: 'src/requests/api.py' },
+      { source: 'src/requests/api.py', target: 'src/requests/sessions.py' },
+      { source: 'tests/test_requests.py', target: 'src/requests/sessions.py' },
+      { source: 'docs/conf.py', target: 'src/requests/__init__.py' },
+    ]
+
+    expect(coreNodeIds(nodes, edges)).toEqual([
+      'src/requests/__init__.py',
+      'src/requests/api.py',
+      'src/requests/sessions.py',
+    ])
+  })
+
+  it('treats top-level files as the "(root)" directory', () => {
+    expect(coreNodeIds(['main.py', 'util.py', 'pkg/a.py'], [{ source: 'main.py', target: 'util.py' }]))
+      .toEqual(['main.py', 'util.py'])
+  })
+
+  it('breaks a tie the same way every time', () => {
+    const edges = [{ source: 'a/x.py', target: 'b/y.py' }]
+    expect(coreNodeIds(['b/y.py', 'a/x.py'], edges)).toEqual(['a/x.py'])
+  })
+
+  it('returns null when nothing is connected, so the whole graph is framed instead', () => {
+    expect(coreNodeIds(nodes, [])).toBeNull()
   })
 })

@@ -4,6 +4,7 @@ import ReactFlow, {
   Controls,
   MarkerType,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
   type Edge,
   type Node,
@@ -30,6 +31,38 @@ const EDGE_COLOR_ACTIVE = '#38bdf8'
 export const COLUMN_WIDTH = 260
 export const ROW_HEIGHT = 70
 
+/** A file's column in the layout: its immediate parent directory, or "(root)" for top-level files. */
+function parentDir(id: string): string {
+  const lastSlash = id.lastIndexOf('/')
+  return lastSlash === -1 ? '(root)' : id.slice(0, lastSlash)
+}
+
+/**
+ * The files of the directory with the most import connections: the repository's core, where the
+ * graph opens. The whole graph rarely fits on screen at a readable size (the layout is one column
+ * per directory, often 20+ wide), and most of its files -- docs, CI config, templates -- have no
+ * connections at all, so framing everything shows tiny unreadable boxes. Null when nothing is
+ * connected. Exported for direct unit testing.
+ */
+export function coreNodeIds(nodeIds: string[], edges: { source: string; target: string }[]): string[] | null {
+  const connectionsByDir = new Map<string, number>()
+  for (const e of edges) {
+    for (const id of [e.source, e.target]) {
+      const dir = parentDir(id)
+      connectionsByDir.set(dir, (connectionsByDir.get(dir) ?? 0) + 1)
+    }
+  }
+  let core: string | null = null
+  for (const [dir, count] of connectionsByDir) {
+    if (core === null || count > connectionsByDir.get(core)! || (count === connectionsByDir.get(core) && dir < core)) {
+      core = dir
+    }
+  }
+  if (core === null) return null
+  const ids = nodeIds.filter((id) => parentDir(id) === core)
+  return ids.length > 0 ? ids : null
+}
+
 /** Groups files by their immediate parent directory into columns, stacking each group's files
  * vertically -- a simple, dependency-free layout computed from the real file paths (no fixed
  * positions). Grouping by the FULL directory (not just the top-level segment) matters in
@@ -40,8 +73,7 @@ export const ROW_HEIGHT = 70
 export function layoutNodes(nodeIds: string[]): Map<string, { x: number; y: number }> {
   const groups = new Map<string, string[]>()
   for (const id of nodeIds) {
-    const lastSlash = id.lastIndexOf('/')
-    const dir = lastSlash === -1 ? '(root)' : id.slice(0, lastSlash)
+    const dir = parentDir(id)
     const group = groups.get(dir) ?? []
     group.push(id)
     groups.set(dir, group)
@@ -126,6 +158,7 @@ function ArchitectureCanvas({
   edges,
   activeNodeId,
   connectedNodeIds,
+  coreIds,
   connections,
   onNodeClick,
   onSelect,
@@ -135,24 +168,32 @@ function ArchitectureCanvas({
   edges: Edge[]
   activeNodeId: string | null
   connectedNodeIds: Set<string> | null
+  coreIds: string[] | null
   connections: { imports: string[]; importedBy: string[] }
   onNodeClick: NodeMouseHandler
   onSelect: (id: string) => void
   onClear: () => void
 }) {
   const { fitView } = useReactFlow()
+  // fitView does nothing until React Flow has measured the nodes, so the camera only moves once
+  // they are: before this, the graph opened at full size on its top-left corner.
+  const nodesInitialized = useNodesInitialized()
 
   // Real bug: highlighting a node's edges isn't enough on its own -- in a dense,
   // multi-column graph the connected node is very often scrolled off-screen, so the highlighted
   // line visually points at nothing the user can see. Reframe the camera to the active node's
-  // whole neighborhood (or back out to the full graph once nothing is selected).
+  // whole neighborhood, or, with nothing selected, to the repository's core directory at a
+  // readable zoom (the controls' fit-view button still frames the whole graph).
   useEffect(() => {
+    if (!nodesInitialized) return
     if (connectedNodeIds) {
       fitView({ nodes: [...connectedNodeIds].map((id) => ({ id })), padding: 0.4, duration: 300 })
+    } else if (coreIds) {
+      fitView({ nodes: coreIds.map((id) => ({ id })), padding: 0.2, minZoom: 0.75, maxZoom: 1, duration: 300 })
     } else {
       fitView({ padding: 0.1, duration: 300 })
     }
-  }, [connectedNodeIds, fitView])
+  }, [nodesInitialized, connectedNodeIds, coreIds, fitView])
 
   return (
     <div className="relative h-full">
@@ -179,12 +220,7 @@ function ArchitectureCanvas({
         edges={edges}
         onNodeClick={onNodeClick}
         onPaneClick={onClear}
-        // Frame the whole graph once React Flow has measured the nodes. The effect above can't on
-        // first render (it runs before measurement, when fitView does nothing), so the canvas used
-        // to open at full size on its top-left corner, often a column of config files. The low
-        // minZoom lets a large repository's graph fit at all; clicking a file zooms back in.
-        fitView
-        fitViewOptions={{ padding: 0.1 }}
+        // Low enough for the fit-view button to frame a large repository's whole graph.
         minZoom={0.1}
         nodesDraggable
         nodesConnectable={false}
@@ -210,6 +246,11 @@ export default function ArchitectureGraph({ repoId }: { repoId: string }) {
 
   const positions = useMemo(
     () => layoutNodes(data?.nodes.map((n) => n.id) ?? []),
+    [data],
+  )
+
+  const coreIds = useMemo(
+    () => (data ? coreNodeIds(data.nodes.map((n) => n.id), data.edges) : null),
     [data],
   )
 
@@ -307,6 +348,7 @@ export default function ArchitectureGraph({ repoId }: { repoId: string }) {
         edges={edges}
         activeNodeId={activeNodeId}
         connectedNodeIds={connectedNodeIds}
+        coreIds={coreIds}
         connections={connections}
         onNodeClick={handleNodeClick}
         onSelect={(id) => setActiveNodeId(id)}
