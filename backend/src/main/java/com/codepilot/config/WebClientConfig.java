@@ -27,6 +27,12 @@ public class WebClientConfig {
     // (PrReviewService), so nothing user-facing blocks on this longer budget.
     private static final int REVIEW_TIMEOUT_MS = 180_000;
 
+    // Indexing chunks and embeds every file and writes all the chunks in one request. A repository
+    // near the 300-file cap on a free-tier host's fraction of a CPU can take minutes, and a request
+    // cut off by a timeout is simply redone from scratch by the retry, so it could never finish.
+    // Indexing always runs in the background (IndexingService), so nobody waits on this budget.
+    private static final int INDEX_TIMEOUT_MS = 600_000;
+
     /** Header carrying the shared secret the ai-service checks when it has a public URL. */
     static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
 
@@ -34,6 +40,12 @@ public class WebClientConfig {
     public WebClient aiServiceWebClient(@Value("${app.ai-service.base-url}") String baseUrl,
                                         @Value("${app.ai-service.token:}") String token) {
         return buildAiServiceWebClient(baseUrl, token, TIMEOUT_MS);
+    }
+
+    @Bean
+    public WebClient aiServiceIndexWebClient(@Value("${app.ai-service.base-url}") String baseUrl,
+                                             @Value("${app.ai-service.token:}") String token) {
+        return buildAiServiceWebClient(baseUrl, token, INDEX_TIMEOUT_MS);
     }
 
     @Bean

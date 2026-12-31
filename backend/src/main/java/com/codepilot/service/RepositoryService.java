@@ -22,6 +22,7 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -123,11 +124,14 @@ public class RepositoryService {
         return toDto(repo);
     }
 
+    /** The user's own repositories, newest first, followed by the shared demo repositories. */
     @Transactional(readOnly = true)
     public List<RepositoryDto> listForUser(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
-        return codeRepositoryRepository.findByUserOrderByCreatedAtDesc(user).stream()
+        return Stream.concat(
+                        codeRepositoryRepository.findByUserOrderByCreatedAtDesc(user).stream(),
+                        codeRepositoryRepository.findByDemoTrueOrderByCreatedAtAsc().stream())
                 .map(this::toDto)
                 .toList();
     }
@@ -136,26 +140,66 @@ public class RepositoryService {
     public RepositoryDto getById(UUID userId, UUID repositoryId) {
         var cached = cacheService.getRepository(repositoryId);
         if (cached.isPresent()) {
-            // Still verify ownership even on a cache hit.
-            findOwned(userId, repositoryId);
+            // Still verify access even on a cache hit.
+            findReadable(userId, repositoryId);
             return cached.get();
         }
 
-        CodeRepository repo = findOwned(userId, repositoryId);
+        CodeRepository repo = findReadable(userId, repositoryId);
         RepositoryDto dto = toDto(repo);
         cacheService.putRepository(dto);
         return dto;
     }
 
-    /** Loads the entity and verifies the requesting user owns it. Used by other repo-scoped services. */
+    /**
+     * Loads a repository the user may read: one of their own, or a demo repository (shared by
+     * everyone). Used by the read-only features: Q&A, code search, onboarding, architecture and
+     * review reports.
+     */
     @Transactional(readOnly = true)
-    public CodeRepository findOwned(UUID userId, UUID repositoryId) {
-        CodeRepository repo = codeRepositoryRepository.findById(repositoryId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Repository not found"));
-        if (!repo.getUser().getId().equals(userId)) {
+    public CodeRepository findReadable(UUID userId, UUID repositoryId) {
+        CodeRepository repo = load(repositoryId);
+        if (!repo.isDemo() && !isOwner(repo, userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "You do not have access to this repository");
         }
         return repo;
+    }
+
+    /**
+     * Loads the entity and verifies the requesting user owns it, for anything that acts on the
+     * repository on its owner's behalf (e.g. fetching a pull request with their token to review
+     * it). A demo repository is read-only, so it is rejected here even though everyone can read it.
+     */
+    @Transactional(readOnly = true)
+    public CodeRepository findOwned(UUID userId, UUID repositoryId) {
+        CodeRepository repo = load(repositoryId);
+        if (repo.isDemo()) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "The demo repository is read-only. Connect a repository of your own to review its pull requests.");
+        }
+        if (!isOwner(repo, userId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You do not have access to this repository");
+        }
+        return repo;
+    }
+
+    /** Loads a demo repository, for the server's own work on it (see DemoRepositoryService). */
+    @Transactional(readOnly = true)
+    public CodeRepository findDemo(UUID repositoryId) {
+        CodeRepository repo = load(repositoryId);
+        if (!repo.isDemo()) {
+            throw new IllegalArgumentException("Repository " + repositoryId + " is not a demo repository");
+        }
+        return repo;
+    }
+
+    private CodeRepository load(UUID repositoryId) {
+        return codeRepositoryRepository.findById(repositoryId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Repository not found"));
+    }
+
+    private static boolean isOwner(CodeRepository repo, UUID userId) {
+        return repo.getUser() != null && repo.getUser().getId().equals(userId);
     }
 
     private String generateWebhookSecret() {
@@ -183,7 +227,8 @@ public class RepositoryService {
                 repo.getStatus().name(),
                 repo.getIndexedAt(),
                 repo.getCreatedAt(),
-                lastIndexError
+                lastIndexError,
+                repo.isDemo()
         );
     }
 }

@@ -51,18 +51,20 @@ class WebClientConfigTest {
     @Test
     void allAiServiceClientsSendTheInternalTokenWhenConfigured() {
         call(config.aiServiceWebClient(baseUrl, "s3cret"));
+        call(config.aiServiceIndexWebClient(baseUrl, "s3cret"));
         call(config.aiServiceReviewWebClient(baseUrl, "s3cret"));
         call(config.aiServiceStreamWebClient(baseUrl, "s3cret"));
 
-        assertThat(receivedTokens).containsExactly("s3cret", "s3cret", "s3cret");
+        assertThat(receivedTokens).containsExactly("s3cret", "s3cret", "s3cret", "s3cret");
     }
 
     @Test
     void noHeaderWhenNoTokenIsConfigured() {
         call(config.aiServiceWebClient(baseUrl, ""));
+        call(config.aiServiceIndexWebClient(baseUrl, null));
         call(config.aiServiceReviewWebClient(baseUrl, null));
         call(config.aiServiceStreamWebClient(baseUrl, "  "));
 
-        assertThat(receivedTokens).containsExactly("<none>", "<none>", "<none>");
+        assertThat(receivedTokens).containsExactly("<none>", "<none>", "<none>", "<none>");
     }
 }

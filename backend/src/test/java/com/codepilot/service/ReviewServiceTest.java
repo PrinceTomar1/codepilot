@@ -94,10 +94,10 @@ class ReviewServiceTest {
     }
 
     @Test
-    void listForRepositoryChecksOwnershipBeforeReturningReviews() {
+    void listForRepositoryChecksAccessBeforeReturningReviews() {
         UUID userId = UUID.randomUUID();
         UUID repositoryId = UUID.randomUUID();
-        when(repositoryService.findOwned(userId, repositoryId))
+        when(repositoryService.findReadable(userId, repositoryId))
                 .thenReturn(CodeRepository.builder().id(repositoryId).build());
         when(reviewReportRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId))
                 .thenReturn(List.of(sampleReport()));

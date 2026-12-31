@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import StatusBadge from '../components/StatusBadge'
+import DemoBadge from '../components/DemoBadge'
 import ChatPanel from '../components/ChatPanel'
 import ReviewList from '../components/ReviewList'
 import ReviewDetail from '../components/ReviewDetail'
@@ -93,8 +94,27 @@ export default function RepositoryDetailPage() {
                 )}
               </h1>
             </div>
-            <StatusBadge status={repo.status} />
+            <div className="flex items-center gap-2">
+              {repo.demo && <DemoBadge />}
+              <StatusBadge status={repo.status} />
+            </div>
           </div>
+
+          {repo.demo && (
+            <p className="mt-3 max-w-3xl text-xs text-slate-500">
+              A read-only demo:{' '}
+              <a
+                href={`https://github.com/${repo.githubOwner}/${repo.githubRepo}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-brand-400 hover:text-brand-300"
+              >
+                {repo.githubOwner}/{repo.githubRepo}
+              </a>
+              , a public open-source project, indexed so anyone can try CodePilot. Your questions
+              and answers are visible only to you.
+            </p>
+          )}
 
           <div className="mt-5 flex gap-1">
             {TABS.map((t) => (
@@ -118,7 +138,7 @@ export default function RepositoryDetailPage() {
 
         <div className="min-h-0 flex-1 overflow-hidden">
           {!isReady ? (
-            <NotReadyState status={repo.status} lastIndexError={repo.lastIndexError} />
+            <NotReadyState status={repo.status} lastIndexError={repo.lastIndexError} demo={repo.demo} />
           ) : (
             <>
               {tab === 'ask' && (
@@ -136,6 +156,7 @@ export default function RepositoryDetailPage() {
                       repoId={repo.id}
                       selectedReviewId={selectedReviewId}
                       onSelect={setSelectedReviewId}
+                      readOnly={repo.demo}
                     />
                   </div>
                   <div className="flex-1 overflow-y-auto">
@@ -197,11 +218,15 @@ function explainIndexError(raw: string | null): string {
 function NotReadyState({
   status,
   lastIndexError,
+  demo = false,
 }: {
   status: string
   lastIndexError?: string | null
+  demo?: boolean
 }) {
-  const isFailed = status === 'FAILED'
+  // The server prepares the demo repository by itself and retries on its own, so there is
+  // nothing for the user to fix -- unlike their own repository, whose failure needs explaining.
+  const isFailed = status === 'FAILED' && !demo
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
       {isFailed ? (
@@ -223,7 +248,11 @@ function NotReadyState({
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-brand-500" />
           <div>
             <p className="text-sm font-medium text-slate-200">
-              {status === 'PENDING' ? 'Waiting to start indexing…' : 'Indexing in progress…'}
+              {demo
+                ? 'Preparing the demo repository…'
+                : status === 'PENDING'
+                  ? 'Waiting to start indexing…'
+                  : 'Indexing in progress…'}
             </p>
             <p className="mt-1 max-w-sm text-sm text-slate-500">
               Ask, PR Reviews and Onboarding unlock once indexing finishes.

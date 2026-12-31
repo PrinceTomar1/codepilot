@@ -9,6 +9,8 @@ export interface Repository {
   indexedAt: string | null
   createdAt: string
   lastIndexError: string | null
+  /** A shared, read-only demo repository (a public open-source project), not one of the user's own. */
+  demo: boolean
 }
 
 export interface CreateRepositoryRequest {

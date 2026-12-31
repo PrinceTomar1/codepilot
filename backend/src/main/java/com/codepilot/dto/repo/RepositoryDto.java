@@ -12,6 +12,8 @@ public record RepositoryDto(
         String status,
         Instant indexedAt,
         Instant createdAt,
-        String lastIndexError
+        String lastIndexError,
+        // A shared, read-only demo repository rather than one of the user's own.
+        boolean demo
 ) implements Serializable {
 }

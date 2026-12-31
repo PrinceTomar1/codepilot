@@ -110,6 +110,18 @@ app:
   # a no-op unless explicitly configured for a deployment that's actually seeing this.
   keep-warm:
     urls: ${KEEP_WARM_URLS:}
+  # A public open-source project the server indexes by itself as a shared, read-only demo
+  # repository, so visitors can try CodePilot without connecting one (see DemoRepositoryService).
+  # Its source archive and pull requests are public on GitHub, so no token is needed.
+  demo:
+    enabled: ${DEMO_REPO_ENABLED:false}
+    owner: ${DEMO_REPO_OWNER:psf}
+    repo: ${DEMO_REPO_NAME:requests}
+    # A tag (or branch) of the project. Changing it re-indexes the demo on the next startup.
+    ref: ${DEMO_REPO_REF:v2.34.2}
+    # Pull requests of that project to review once each, so the PR Reviews tab has examples.
+    review-pull-requests: ${DEMO_REVIEW_PULL_REQUESTS:6963,7671}
+    archive-base-url: ${DEMO_REPO_ARCHIVE_BASE_URL:https://codeload.github.com}
   mail:
     # false = no mail provider: nothing is sent, and the frontend hides the email-only flows
     # (sign-in codes, password reset, resend verification) via GET /api/auth/options.

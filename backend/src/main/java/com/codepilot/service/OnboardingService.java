@@ -22,7 +22,7 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingDto getOrGenerate(UUID userId, UUID repositoryId) {
-        CodeRepository repo = repositoryService.findOwned(userId, repositoryId);
+        CodeRepository repo = repositoryService.findReadable(userId, repositoryId);
 
         return onboardingDocRepository.findFirstByRepositoryIdOrderByGeneratedAtDesc(repositoryId)
                 .map(this::toDto)

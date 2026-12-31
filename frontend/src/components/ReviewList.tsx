@@ -6,6 +6,8 @@ interface ReviewListProps {
   repoId: string
   selectedReviewId: string | null
   onSelect: (reviewId: string) => void
+  /** The read-only demo repository: its reviews are examples, and nobody can start new ones. */
+  readOnly?: boolean
 }
 
 /** Webhook registration on GitHub's side isn't automated by this app (it has to be configured
@@ -59,11 +61,22 @@ export function TriggerReviewForm({ repoId }: { repoId: string }) {
   )
 }
 
+function DemoReviewsNote() {
+  return (
+    <p className="border-b border-slate-800 p-3 text-xs text-slate-500">
+      Example reviews of real pull requests to this project. Connect a repository of your own to
+      review its pull requests.
+    </p>
+  )
+}
+
 export default function ReviewList({
   repoId,
   selectedReviewId,
   onSelect,
+  readOnly = false,
 }: ReviewListProps) {
+  const header = readOnly ? <DemoReviewsNote /> : <TriggerReviewForm repoId={repoId} />
   const { data: reviews, isLoading, isError } = useReviews(repoId)
 
   if (isLoading) {
@@ -87,15 +100,16 @@ export default function ReviewList({
   if (!reviews || reviews.length === 0) {
     return (
       <div>
-        <TriggerReviewForm repoId={repoId} />
+        {header}
         <div className="flex flex-col items-center justify-center gap-2 px-4 py-16 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-2xl">
             🔍
           </div>
           <p className="text-sm font-medium text-slate-300">No reviews yet</p>
           <p className="max-w-xs text-sm text-slate-500">
-            Enter a PR number above to review it directly, or connect a
-            webhook on GitHub for new PRs to be reviewed automatically.
+            {readOnly
+              ? 'The example reviews are still being generated. Check back in a few minutes.'
+              : 'Enter a PR number above to review it directly, or connect a webhook on GitHub for new PRs to be reviewed automatically.'}
           </p>
         </div>
       </div>
@@ -104,7 +118,7 @@ export default function ReviewList({
 
   return (
     <div>
-      <TriggerReviewForm repoId={repoId} />
+      {header}
       <ul className="divide-y divide-slate-800">
         {reviews.map((review) => (
           <li key={review.id}>

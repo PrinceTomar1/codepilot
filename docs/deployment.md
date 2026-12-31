@@ -123,6 +123,7 @@ settings make that work:
 | One free Key Value per workspace | The instance can be shared with another app: `SPRING_DATA_REDIS_DATABASE=1` puts CodePilot's keys in their own logical database |
 | No outbound SMTP on the free tier | Ports 465/587 are blocked, so email goes through Brevo's HTTPS API: `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (a verified Brevo sender). Brevo's free tier is 300 emails/day, no card. Without a provider, `MAIL_ENABLED=false` hides the email-only options (sign-in codes, password reset) and `REQUIRE_EMAIL_VERIFICATION=false` makes email/password accounts usable immediately |
 | Free-tier LLM quota | `GEMINI_MODEL=gemini-flash-lite-latest`: the Flash-Lite family has a far larger free daily quota than Flash. A dedicated Google project keeps it separate from other apps |
+| Visitors without a repository to connect | `DEMO_REPO_ENABLED=true`: on startup the backend indexes psf/requests from GitHub's public source archive (one download, no token, no API rate limit) and reviews the pull requests in `DEMO_REVIEW_PULL_REQUESTS` once each. Whatever is already done is skipped, so later startups cost one database query |
 
 Service settings:
 
@@ -135,6 +136,7 @@ Service settings:
   - `SPRING_DATASOURCE_URL=jdbc:postgresql://<neon-host>/<db>?sslmode=require`, plus `_USERNAME` / `_PASSWORD`
   - `SPRING_REDIS_HOST` / `_PORT`
   - `AI_SERVICE_URL`, `AI_SERVICE_TOKEN`, `KEEP_WARM_URLS`
+  - `DEMO_REPO_ENABLED=true`
   - `JWT_SECRET`, `APP_ENCRYPTION_KEY`
   - `CORS_ALLOWED_ORIGIN` and `FRONTEND_URL`: the static site URL
   - `GITHUB_CLIENT_ID` / `_SECRET`, `GITHUB_OAUTH_REDIRECT_URI=<backend>/api/auth/github/callback`

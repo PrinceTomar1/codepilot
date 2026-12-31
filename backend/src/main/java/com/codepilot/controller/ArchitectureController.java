@@ -32,7 +32,7 @@ public class ArchitectureController {
     @GetMapping("/api/repositories/{id}/architecture")
     public ResponseEntity<ArchitectureGraphDto> get(@AuthenticationPrincipal UserPrincipal principal,
                                                       @PathVariable("id") UUID repositoryId) {
-        repositoryService.findOwned(principal.getId(), repositoryId);
+        repositoryService.findReadable(principal.getId(), repositoryId);
 
         AiArchitectureResponse response = aiServiceClient.architecture(new AiArchitectureRequest(repositoryId));
 

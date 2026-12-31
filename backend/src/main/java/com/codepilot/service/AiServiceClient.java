@@ -42,23 +42,26 @@ public class AiServiceClient {
     private static final Logger log = LoggerFactory.getLogger(AiServiceClient.class);
 
     private final WebClient aiServiceWebClient;
+    private final WebClient aiServiceIndexWebClient;
     private final WebClient aiServiceReviewWebClient;
     private final WebClient aiServiceStreamWebClient;
     private final ObjectMapper objectMapper;
 
     public AiServiceClient(
             @Qualifier("aiServiceWebClient") WebClient aiServiceWebClient,
+            @Qualifier("aiServiceIndexWebClient") WebClient aiServiceIndexWebClient,
             @Qualifier("aiServiceReviewWebClient") WebClient aiServiceReviewWebClient,
             @Qualifier("aiServiceStreamWebClient") WebClient aiServiceStreamWebClient,
             ObjectMapper objectMapper) {
         this.aiServiceWebClient = aiServiceWebClient;
+        this.aiServiceIndexWebClient = aiServiceIndexWebClient;
         this.aiServiceReviewWebClient = aiServiceReviewWebClient;
         this.aiServiceStreamWebClient = aiServiceStreamWebClient;
         this.objectMapper = objectMapper;
     }
 
     public AiIndexResponse index(AiIndexRequest request) {
-        return post("/index", request, AiIndexResponse.class);
+        return post(aiServiceIndexWebClient, "/index", request, AiIndexResponse.class);
     }
 
     public AiQueryResponse query(AiQueryRequest request) {
