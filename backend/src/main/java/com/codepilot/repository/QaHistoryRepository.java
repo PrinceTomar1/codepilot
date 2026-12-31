@@ -10,4 +10,5 @@ import java.util.UUID;
 public interface QaHistoryRepository extends JpaRepository<QaHistory, UUID> {
     List<QaHistory> findByRepositoryOrderByCreatedAtDesc(CodeRepository repository);
     List<QaHistory> findByRepositoryIdOrderByCreatedAtDesc(UUID repositoryId);
+    List<QaHistory> findByRepositoryIdAndUserIdOrderByCreatedAtDesc(UUID repositoryId, UUID userId);
 }

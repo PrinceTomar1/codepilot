@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import StatusBadge from './StatusBadge'
+import DemoBadge from './DemoBadge'
 import { formatRelativeDate } from '../lib/utils'
 import type { Repository } from '../types'
 
@@ -18,11 +19,18 @@ export default function RepoCard({ repo }: { repo: Repository }) {
             {repo.githubRepo}
           </h3>
         </div>
-        <StatusBadge status={repo.status} />
+        <div className="flex shrink-0 items-center gap-2">
+          {repo.demo && <DemoBadge />}
+          <StatusBadge status={repo.status} />
+        </div>
       </div>
 
       <div className="mt-auto flex items-center justify-between text-xs text-slate-500">
-        <span>Connected {formatRelativeDate(repo.createdAt)}</span>
+        <span>
+          {repo.demo
+            ? `Open-source sample${repo.defaultBranch ? ` · ${repo.defaultBranch}` : ''}`
+            : `Connected ${formatRelativeDate(repo.createdAt)}`}
+        </span>
         <span>
           {repo.status === 'INDEXED' && repo.indexedAt
             ? `Indexed ${formatRelativeDate(repo.indexedAt)}`

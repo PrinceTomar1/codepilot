@@ -70,23 +70,7 @@ public class PrReviewService {
     @Transactional
     public UUID triggerManualReview(UUID userId, UUID repositoryId, int prNumber) {
         CodeRepository repo = repositoryService.findOwned(userId, repositoryId);
-        String accessToken = encryptionService.decrypt(accessTokenResolver.resolve(repo));
-
-        GitHubPullRequestInfo info = gitHubClient.fetchPullRequestInfo(
-                repo.getGithubOwner(), repo.getGithubRepo(), prNumber, accessToken);
-        if (info == null || info.number() == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Pull request #" + prNumber + " not found on GitHub");
-        }
-
-        PullRequest pr = pullRequestRepository.findByRepositoryIdAndGithubPrNumber(repositoryId, prNumber)
-                .orElseGet(() -> PullRequest.builder().repository(repo).githubPrNumber(prNumber).build());
-        pr.setTitle(info.title());
-        pr.setAuthor(info.user() != null ? info.user().login() : null);
-        pr.setHeadSha(info.head() != null ? info.head().sha() : null);
-        pr.setBaseSha(info.base() != null ? info.base().sha() : null);
-        pr.setStatus("PENDING_REVIEW");
-        pr = pullRequestRepository.save(pr);
-        UUID pullRequestId = pr.getId();
+        UUID pullRequestId = upsertFromGitHub(repo, prNumber);
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -101,21 +85,67 @@ public class PrReviewService {
         return pullRequestId;
     }
 
+    /**
+     * Records one of a demo repository's pull requests for review (see DemoRepositoryService),
+     * unless it was already reviewed. Returns the pull request to pass to {@link #review}, or null
+     * when there is nothing to do. The demo project is public, so GitHub is called without a token.
+     */
+    @Transactional
+    public UUID prepareDemoReview(UUID repositoryId, int prNumber) {
+        CodeRepository repo = repositoryService.findDemo(repositoryId);
+        boolean reviewed = pullRequestRepository.findByRepositoryIdAndGithubPrNumber(repositoryId, prNumber)
+                .map(pr -> "REVIEWED".equals(pr.getStatus()))
+                .orElse(false);
+        return reviewed ? null : upsertFromGitHub(repo, prNumber);
+    }
+
+    /** Fetches the pull request's metadata from GitHub and upserts its PENDING_REVIEW row. */
+    private UUID upsertFromGitHub(CodeRepository repo, int prNumber) {
+        UUID repositoryId = repo.getId();
+        String accessToken = accessTokenFor(repo);
+
+        GitHubPullRequestInfo info = gitHubClient.fetchPullRequestInfo(
+                repo.getGithubOwner(), repo.getGithubRepo(), prNumber, accessToken);
+        if (info == null || info.number() == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Pull request #" + prNumber + " not found on GitHub");
+        }
+
+        PullRequest pr = pullRequestRepository.findByRepositoryIdAndGithubPrNumber(repositoryId, prNumber)
+                .orElseGet(() -> PullRequest.builder().repository(repo).githubPrNumber(prNumber).build());
+        pr.setTitle(info.title());
+        pr.setAuthor(info.user() != null ? info.user().login() : null);
+        pr.setHeadSha(info.head() != null ? info.head().sha() : null);
+        pr.setBaseSha(info.base() != null ? info.base().sha() : null);
+        pr.setStatus("PENDING_REVIEW");
+        return pullRequestRepository.save(pr).getId();
+    }
+
+    /** A demo repository is public and has no token, so GitHub is called without one for it. */
+    private String accessTokenFor(CodeRepository repo) {
+        return repo.isDemo() ? null : encryptionService.decrypt(accessTokenResolver.resolve(repo));
+    }
+
     @Async("indexingExecutor")
     public void reviewAsync(UUID pullRequestId) {
+        review(pullRequestId);
+    }
+
+    /** Fetches the pull request's files, runs the AI review and stores its report, on the calling
+     * thread. Marks the pull request REVIEWED, or REVIEW_FAILED if anything goes wrong. */
+    public void review(UUID pullRequestId) {
         // findByIdWithRepository, not findById: this runs on the async executor's thread, not the
         // one that created the PR row, so pr.getRepository() (a lazy proxy under plain findById)
         // can't be initialized here -- there's no open Hibernate session on this thread once the
         // query returns. The @EntityGraph fetch join loads it eagerly instead.
         PullRequest pr = pullRequestRepository.findByIdWithRepository(pullRequestId).orElse(null);
         if (pr == null) {
-            log.error("reviewAsync: pull request {} not found", pullRequestId);
+            log.error("review: pull request {} not found", pullRequestId);
             return;
         }
         CodeRepository repo = pr.getRepository();
 
         try {
-            String accessToken = encryptionService.decrypt(accessTokenResolver.resolve(repo));
+            String accessToken = accessTokenFor(repo);
             List<AiReviewFile> files = gitHubClient.fetchPullRequestFiles(
                     repo.getGithubOwner(), repo.getGithubRepo(), pr.getGithubPrNumber(), pr.getHeadSha(), accessToken);
 

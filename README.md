@@ -14,6 +14,9 @@ performance problems, and missing test coverage — automatically on every PR, o
 It's hosted on free tiers, so after a quiet period the first visit takes about a minute while the
 server wakes up. The page shows a "starting the server" notice, and everything is fast after that.
 
+No repository of your own needed: after signing in, open the **psf/requests** demo repository. It
+is already indexed and has example PR reviews, so you can try every feature straight away.
+
 ## GitHub Repository
 
 **https://github.com/PrinceTomar1/codepilot**
@@ -45,6 +48,10 @@ server wakes up. The page shows a "starting the server" notice, and everything i
 - **Onboarding docs & architecture graph** — auto-generated architecture overview, key modules, a
   "read this first" file list for a new engineer, and a visual module/dependency graph — both
   derived directly from the indexed repository, not hand-written.
+- **Demo repository** — a well-known open-source project ([psf/requests](https://github.com/psf/requests))
+  that the server indexes by itself from GitHub's public source archive, with reviews of two of
+  its real pull requests. Every user can explore it read-only, with their own private Q&A history,
+  without connecting anything.
 
 Every one of these has been run end-to-end in production against real GitHub repositories and
 real LLM calls — see [Testing](#testing) below.
@@ -180,11 +187,14 @@ and in `.env.example`, never real values.
 | `OPENAI_API_KEY` | Required only if `EMBEDDING_PROVIDER=openai` | — |
 | `JWT_SECRET` / `APP_ENCRYPTION_KEY` | **Change before deploying anywhere real.** Sign JWTs / encrypt stored GitHub tokens | dev-only insecure defaults |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_OAUTH_REDIRECT_URI` | "Continue with GitHub" login — optional, leave blank to disable. Register an OAuth App at [github.com/settings/developers](https://github.com/settings/developers) | — |
-| `MAIL_PROVIDER` | `smtp` (local dev) or `sendgrid` (production — see [Deployment](#deployment)) | `smtp` |
+| `MAIL_PROVIDER` | `smtp` (local dev), or `brevo` / `sendgrid` (HTTP APIs, for hosts that block SMTP — see [Deployment](#deployment)) | `smtp` |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_SMTP_AUTH` / `MAIL_SMTP_STARTTLS` / `MAIL_FROM` | `MAIL_PROVIDER=smtp` only. Leave unset in Docker to use the bundled Mailpit catcher | `mailpit:1025` (Docker) |
 | `SENDGRID_API_KEY` / `SENDGRID_FROM_ADDRESS` | `MAIL_PROVIDER=sendgrid` only. `SENDGRID_FROM_ADDRESS` must be a Single Sender verified in SendGrid's dashboard (no domain purchase needed) | — |
 | `CORS_ALLOWED_ORIGIN` / `FRONTEND_URL` | **Must be set to your real domain before deploying** — default only works for local dev | `http://localhost:5173` |
 | `KEEP_WARM_URLS` | Comma-separated URLs the backend pings every 5 min so a PaaS host's edge routing doesn't go cold between visitors (see [Known limitations](#known-limitations)) | unset (disabled) |
+| `DEMO_REPO_ENABLED` | Index a public open-source project at startup as a shared, read-only demo repository (see `DemoRepositoryService`) | `false` (`true` in Docker Compose) |
+| `DEMO_REPO_OWNER` / `DEMO_REPO_NAME` / `DEMO_REPO_REF` | The demo project and the tag (or branch) to index. Changing the tag re-indexes it on the next startup | `psf` / `requests` / `v2.34.2` |
+| `DEMO_REVIEW_PULL_REQUESTS` | Comma-separated pull request numbers of the demo project to review once each, as examples | `6963,7671` |
 
 ## API overview
 
@@ -245,9 +255,9 @@ The free tier has no private networking and sleeps idle services, so:
 [`docs/deployment.md`](docs/deployment.md) lists every service setting and the gotchas, and also
 documents the earlier Railway setup.
 
-Several PaaS hosts (Railway confirmed) block outbound SMTP on their free tier. Production email
-uses `MAIL_PROVIDER=sendgrid` (an HTTP API) when needed. The demo instead uses
-`REQUIRE_EMAIL_VERIFICATION=false` plus "Continue with GitHub".
+Several PaaS hosts (Render and Railway confirmed) block outbound SMTP on their free tier, so email
+goes through an HTTP API instead: the live demo uses `MAIL_PROVIDER=brevo` (Brevo's free tier, no
+card), and `MAIL_PROVIDER=sendgrid` also works.
 
 ## Known limitations
 
@@ -282,3 +292,7 @@ docker-compose.yml
 ## License
 
 [MIT](LICENSE)
+
+The demo repository's code is [psf/requests](https://github.com/psf/requests), © Kenneth Reitz and
+contributors, under the Apache License 2.0. It is fetched from GitHub when the server starts and is
+not part of this repository.

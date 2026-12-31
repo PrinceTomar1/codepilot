@@ -36,7 +36,7 @@ public class SearchController {
     public ResponseEntity<SearchResponseDto> search(@AuthenticationPrincipal UserPrincipal principal,
                                                       @PathVariable("id") UUID repositoryId,
                                                       @Valid @RequestBody SearchQueryRequest request) {
-        repositoryService.findOwned(principal.getId(), repositoryId);
+        repositoryService.findReadable(principal.getId(), repositoryId);
 
         AiSearchResponse response = aiServiceClient.search(new AiSearchRequest(repositoryId, request.query(), null));
 

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TriggerReviewForm } from './ReviewList'
+import ReviewList, { TriggerReviewForm } from './ReviewList'
 import { apiClient } from '../api/client'
 
 function renderWithQueryClient(ui: React.ReactElement) {
@@ -50,5 +50,34 @@ describe('TriggerReviewForm', () => {
     // The submit button stays disabled until something is typed -- covers the blank case.
     expect(screen.getByRole('button', { name: 'Start review' })).toBeDisabled()
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReviewList on the read-only demo repository', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('shows the example reviews without offering to start a review', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: [
+        {
+          id: 'review-1',
+          pullRequestId: 'pr-1',
+          prNumber: 6963,
+          prTitle: 'Fix netrc credentials leak',
+          summary: 'Tightens how credentials are matched to hosts.',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    })
+
+    renderWithQueryClient(
+      <ReviewList repoId="demo-1" selectedReviewId={null} onSelect={() => {}} readOnly />,
+    )
+
+    expect(await screen.findByText('Fix netrc credentials leak')).toBeInTheDocument()
+    expect(screen.getByText(/example reviews of real pull requests/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Review a pull request')).not.toBeInTheDocument()
   })
 })

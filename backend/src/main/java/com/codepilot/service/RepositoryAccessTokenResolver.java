@@ -25,7 +25,8 @@ public class RepositoryAccessTokenResolver {
     private final UserRepository userRepository;
 
     public String resolve(CodeRepository repo) {
-        User owner = userRepository.findById(repo.getUser().getId()).orElse(null);
+        // A demo repository has no owner (and no token of its own either).
+        User owner = repo.getUser() == null ? null : userRepository.findById(repo.getUser().getId()).orElse(null);
         String ownerToken = owner != null ? owner.getGithubAccessTokenEncrypted() : null;
         return (ownerToken != null && !ownerToken.isBlank()) ? ownerToken : repo.getAccessTokenEncrypted();
     }

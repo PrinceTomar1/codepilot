@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -242,5 +243,63 @@ class PrReviewServiceTest {
                 .isInstanceOf(ApiException.class);
 
         verify(gitHubClient, never()).fetchPullRequestInfo(anyString(), anyString(), anyInt(), anyString());
+    }
+
+    private CodeRepository demoRepo() {
+        return CodeRepository.builder()
+                .id(UUID.randomUUID())
+                .demo(true)
+                .githubOwner("psf")
+                .githubRepo("requests")
+                .build();
+    }
+
+    @Test
+    void demoPullRequestIsFetchedAndReviewedWithoutAToken() {
+        CodeRepository demo = demoRepo();
+        java.util.concurrent.atomic.AtomicReference<PullRequest> savedRef = new java.util.concurrent.atomic.AtomicReference<>();
+        when(repositoryService.findDemo(demo.getId())).thenReturn(demo);
+        when(pullRequestRepository.findByRepositoryIdAndGithubPrNumber(demo.getId(), 6963)).thenReturn(Optional.empty());
+        when(gitHubClient.fetchPullRequestInfo("psf", "requests", 6963, null))
+                .thenReturn(new GitHubPullRequestInfo(6963, "Fix netrc credentials leak", "closed",
+                        new GitHubPullRequestInfo.User("contributor"),
+                        new GitHubPullRequestInfo.Ref("headsha"), new GitHubPullRequestInfo.Ref("basesha")));
+        when(pullRequestRepository.save(any())).thenAnswer(inv -> {
+            PullRequest pr = inv.getArgument(0);
+            if (pr.getId() == null) {
+                pr.setId(UUID.randomUUID());
+            }
+            savedRef.set(pr);
+            return pr;
+        });
+        when(pullRequestRepository.findByIdWithRepository(any()))
+                .thenAnswer(inv -> Optional.ofNullable(savedRef.get()));
+        when(gitHubClient.fetchPullRequestFiles(eq("psf"), eq("requests"), eq(6963), eq("headsha"), isNull()))
+                .thenReturn(List.of());
+        when(aiServiceClient.review(any())).thenReturn(new AiReviewResponse("looks fine", null));
+
+        UUID pullRequestId = prReviewService.prepareDemoReview(demo.getId(), 6963);
+        prReviewService.review(pullRequestId);
+
+        assertThat(savedRef.get().getId()).isEqualTo(pullRequestId);
+        assertThat(savedRef.get().getTitle()).isEqualTo("Fix netrc credentials leak");
+        assertThat(savedRef.get().getStatus()).isEqualTo("REVIEWED");
+        verify(reviewReportRepository).save(any(ReviewReport.class));
+        // No token exists for a demo repository; nothing may try to decrypt one.
+        verify(encryptionService, never()).decrypt(any());
+        // The demo's caller runs reviews itself, one at a time, rather than in the background.
+        verify(selfProxy, never()).reviewAsync(any());
+    }
+
+    @Test
+    void aDemoPullRequestAlreadyReviewedIsNotReviewedAgain() {
+        CodeRepository demo = demoRepo();
+        when(repositoryService.findDemo(demo.getId())).thenReturn(demo);
+        when(pullRequestRepository.findByRepositoryIdAndGithubPrNumber(demo.getId(), 6963))
+                .thenReturn(Optional.of(PullRequest.builder().id(UUID.randomUUID()).repository(demo)
+                        .githubPrNumber(6963).status("REVIEWED").build()));
+
+        assertThat(prReviewService.prepareDemoReview(demo.getId(), 6963)).isNull();
+        verify(gitHubClient, never()).fetchPullRequestInfo(anyString(), anyString(), anyInt(), any());
     }
 }

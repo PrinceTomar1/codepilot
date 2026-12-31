@@ -11,6 +11,27 @@ export default function DashboardPage() {
   const { data: repositories, isLoading, isError } = useRepositories()
   const [modalOpen, setModalOpen] = useState(false)
   const navigate = useNavigate()
+  const ready = !isLoading && !isError && repositories !== undefined
+  const own = repositories?.filter((repo) => !repo.demo) ?? []
+  const demos = repositories?.filter((repo) => repo.demo) ?? []
+
+  const demoSection = ready && demos.length > 0 && (
+    <section className={own.length === 0 ? 'mb-8' : 'mt-10'}>
+      <h2 className="text-sm font-semibold text-slate-200">
+        {own.length === 0 ? 'Start with the demo' : 'Demo repository'}
+      </h2>
+      <p className="mt-1 max-w-2xl text-sm text-slate-500">
+        A well-known open-source project, already indexed: ask questions about it, search its code,
+        read its onboarding guide and architecture map, and browse example PR reviews. No GitHub
+        account needed.
+      </p>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {demos.map((repo) => (
+          <RepoCard key={repo.id} repo={repo} />
+        ))}
+      </div>
+    </section>
+  )
 
   return (
     <Layout>
@@ -56,7 +77,9 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {!isLoading && !isError && repositories && repositories.length === 0 && (
+        {own.length === 0 && demoSection}
+
+        {ready && own.length === 0 && (
           <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-600/10 text-3xl">
               🗂️
@@ -78,13 +101,15 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {!isLoading && !isError && repositories && repositories.length > 0 && (
+        {ready && own.length > 0 && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {repositories.map((repo) => (
+            {own.map((repo) => (
               <RepoCard key={repo.id} repo={repo} />
             ))}
           </div>
         )}
+
+        {own.length > 0 && demoSection}
       </div>
 
       {modalOpen && (

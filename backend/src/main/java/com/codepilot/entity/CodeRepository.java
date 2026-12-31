@@ -23,9 +23,16 @@ public class CodeRepository {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** The owner; null only for a demo repository, which belongs to no user. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id")
     private User user;
+
+    /** A public project the server indexes by itself so every user can try CodePilot without
+     * connecting a repository: readable by everyone, changeable by no one (see
+     * DemoRepositoryService). */
+    @Column(name = "is_demo", nullable = false)
+    private boolean demo;
 
     @Column(name = "github_owner", nullable = false)
     private String githubOwner;

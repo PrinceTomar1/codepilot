@@ -124,6 +124,9 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_OAUTH_REDIRECT_URI: ${GITHUB_OAUTH_REDIRECT_URI:-http://localhost:8080/api/auth/github/callback}
+      # Index psf/requests as a shared, read-only demo repository on first startup (one download
+      # from GitHub, no token needed). Set to false to start with an empty dashboard.
+      DEMO_REPO_ENABLED: ${DEMO_REPO_ENABLED:-true}
     ports:
       - "8080:8080"
     depends_on:

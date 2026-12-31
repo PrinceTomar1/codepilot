@@ -21,7 +21,7 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public List<ReviewReportDto> listForRepository(UUID userId, UUID repositoryId) {
-        repositoryService.findOwned(userId, repositoryId);
+        repositoryService.findReadable(userId, repositoryId);
         return reviewReportRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId).stream()
                 .map(this::toDto)
                 .toList();
@@ -33,7 +33,7 @@ public class ReviewService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Review report not found"));
 
         UUID repositoryId = report.getPullRequest().getRepository().getId();
-        repositoryService.findOwned(userId, repositoryId);
+        repositoryService.findReadable(userId, repositoryId);
 
         return toDto(report);
     }

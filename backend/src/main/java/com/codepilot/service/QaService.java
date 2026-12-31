@@ -77,11 +77,11 @@ public class QaService {
 
     @Transactional
     public AskResponse ask(UUID userId, UUID repositoryId, String question) {
-        CodeRepository repo = repositoryService.findOwned(userId, repositoryId);
+        CodeRepository repo = repositoryService.findReadable(userId, repositoryId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
 
-        List<AiHistoryTurn> history = recentHistory(repositoryId);
+        List<AiHistoryTurn> history = recentHistory(repositoryId, userId);
 
         // A cached answer was generated with no conversation context, so it's only safe to reuse
         // when this question is itself context-free (no prior turns) -- otherwise a follow-up
@@ -125,16 +125,16 @@ public class QaService {
      *   done   {"answer","citations","chunksRetrieved"} -- authoritative final payload
      *   error  {"error","status"}                       -- AI provider unavailable / rate-limited
      *
-     * Ownership + user checks and history assembly happen synchronously on the request thread
+     * Access + user checks and history assembly happen synchronously on the request thread
      * (so a 403/404 is a normal error response, not a half-open stream); the relay itself runs on
      * {@code qaStreamExecutor}.
      */
     public SseEmitter askStream(UUID userId, UUID repositoryId, String question) {
-        repositoryService.findOwned(userId, repositoryId);
+        repositoryService.findReadable(userId, repositoryId);
         userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
 
-        List<AiHistoryTurn> history = recentHistory(repositoryId);
+        List<AiHistoryTurn> history = recentHistory(repositoryId, userId);
         boolean cacheable = history.isEmpty();
 
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
@@ -265,16 +265,20 @@ public class QaService {
         }
     }
 
+    /** The user's own Q&A turns on this repository, newest first. History is per user: on a demo
+     * repository, which everyone shares, each user sees (and continues) only their own
+     * conversation; on an owned repository the owner is its only user anyway. */
     @Transactional(readOnly = true)
     public List<QaHistoryDto> history(UUID userId, UUID repositoryId) {
-        repositoryService.findOwned(userId, repositoryId);
-        return qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId).stream()
+        repositoryService.findReadable(userId, repositoryId);
+        return qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId).stream()
                 .map(this::toHistoryDto)
                 .toList();
     }
 
-    private List<AiHistoryTurn> recentHistory(UUID repositoryId) {
-        List<QaHistory> mostRecentFirst = qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId);
+    private List<AiHistoryTurn> recentHistory(UUID repositoryId, UUID userId) {
+        List<QaHistory> mostRecentFirst =
+                qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId);
         List<QaHistory> lastN = mostRecentFirst.subList(0, Math.min(MAX_HISTORY_TURNS, mostRecentFirst.size()));
         return lastN.stream()
                 .sorted(Comparator.comparing(QaHistory::getCreatedAt))

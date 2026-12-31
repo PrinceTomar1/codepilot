@@ -43,7 +43,7 @@ class AiServiceClientTest {
         // Same client for all three params here: these tests exercise post()/queryStream()'s
         // error-handling, not the review-specific longer timeout or the stream client's disabled
         // read timeout (real HttpClient/connector settings a local mock server test wouldn't observe).
-        return new AiServiceClient(webClient, webClient, webClient, new ObjectMapper());
+        return new AiServiceClient(webClient, webClient, webClient, webClient, new ObjectMapper());
     }
 
     @Test

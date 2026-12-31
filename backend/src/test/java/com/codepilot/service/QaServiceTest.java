@@ -67,14 +67,14 @@ class QaServiceTest {
 
         CodeRepository repo = CodeRepository.builder().id(repositoryId).build();
         User user = User.builder().id(userId).email("dev@example.com").build();
-        when(repositoryService.findOwned(userId, repositoryId)).thenReturn(repo);
+        when(repositoryService.findReadable(userId, repositoryId)).thenReturn(repo);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(qaHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
     void freshConversationUsesCacheAndSendsNoHistory() {
-        when(qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId)).thenReturn(List.of());
+        when(qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId)).thenReturn(List.of());
         AskResponse cached = new AskResponse("cached answer", List.of(), 0);
         when(cacheService.getQaAnswer(repositoryId, "What does foo do?")).thenReturn(Optional.of(cached));
 
@@ -86,7 +86,7 @@ class QaServiceTest {
 
     @Test
     void freshConversationCacheMissCallsAiServiceWithEmptyHistoryAndCachesResult() {
-        when(qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId)).thenReturn(List.of());
+        when(qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId)).thenReturn(List.of());
         when(cacheService.getQaAnswer(repositoryId, "What does foo do?")).thenReturn(Optional.empty());
         when(aiServiceClient.query(any())).thenReturn(new AiQueryResponse("foo returns 42", List.of(), 1));
 
@@ -106,7 +106,7 @@ class QaServiceTest {
                 .question("What does foo() do?").answer("It returns 42.")
                 .createdAt(Instant.now().minus(1, ChronoUnit.MINUTES)).build();
         // Repository returns most-recent-first, as the real findByRepositoryIdOrderByCreatedAtDesc does.
-        when(qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId))
+        when(qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId))
                 .thenReturn(List.of(newer, older));
         when(aiServiceClient.query(any())).thenReturn(new AiQueryResponse("No, it doesn't.", List.of(), 1));
 
@@ -184,14 +184,14 @@ class QaServiceTest {
 
     @Test
     void askStreamServesACachedAnswerWithoutCallingTheAiServiceStream() {
-        when(qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId)).thenReturn(List.of());
+        when(qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId)).thenReturn(List.of());
         AskResponse cached = new AskResponse("cached answer", List.of(), 0);
         when(cacheService.getQaAnswer(repositoryId, "what is foo?")).thenReturn(Optional.of(cached));
 
         SseEmitter emitter = qaService.askStream(userId, repositoryId, "what is foo?");
 
         assertThat(emitter).isNotNull();
-        verify(repositoryService).findOwned(userId, repositoryId);
+        verify(repositoryService).findReadable(userId, repositoryId);
         verify(aiServiceClient, never()).queryStream(any());
         verify(qaTurnRecorder).record(eq(repositoryId), eq(userId), eq("what is foo?"),
                 eq("cached answer"), any(JsonNode.class));
@@ -199,7 +199,7 @@ class QaServiceTest {
 
     @Test
     void askStreamRelaysFromTheAiServiceOnACacheMiss() {
-        when(qaHistoryRepository.findByRepositoryIdOrderByCreatedAtDesc(repositoryId)).thenReturn(List.of());
+        when(qaHistoryRepository.findByRepositoryIdAndUserIdOrderByCreatedAtDesc(repositoryId, userId)).thenReturn(List.of());
         when(cacheService.getQaAnswer(repositoryId, "what is foo?")).thenReturn(Optional.empty());
         when(aiServiceClient.queryStream(any())).thenReturn(Flux.just(
                 ServerSentEvent.<String>builder().event("token").data("{\"text\": \"foo bar\"}").build(),
