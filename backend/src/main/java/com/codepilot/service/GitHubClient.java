@@ -15,6 +15,7 @@ import com.codepilot.exception.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -37,8 +38,20 @@ public class GitHubClient {
 
     private final WebClient gitHubWebClient;
 
-    public GitHubClient(@Qualifier("gitHubWebClient") WebClient gitHubWebClient) {
+    /**
+     * Basic-auth credentials of this app's own GitHub OAuth app, sent on requests made without a
+     * user's token (public data only: the demo repository's pull requests). GitHub then allows
+     * 5,000 requests an hour for the app, instead of 60 an hour per IP address, and a free host's
+     * shared IP address has usually used those 60 up already. Null when no OAuth app is configured.
+     */
+    private final String appCredentials;
+
+    public GitHubClient(@Qualifier("gitHubWebClient") WebClient gitHubWebClient,
+                        @Value("${app.github.oauth.client-id:}") String clientId,
+                        @Value("${app.github.oauth.client-secret:}") String clientSecret) {
         this.gitHubWebClient = gitHubWebClient;
+        this.appCredentials = clientId.isBlank() || clientSecret.isBlank() ? null
+                : Base64.getEncoder().encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
     }
 
     public GitHubUser fetchAuthenticatedUser(String accessToken) {
@@ -287,6 +300,8 @@ public class GitHubClient {
     private void authHeaders(org.springframework.http.HttpHeaders headers, String accessToken) {
         if (accessToken != null && !accessToken.isBlank()) {
             headers.set("Authorization", "Bearer " + accessToken);
+        } else if (appCredentials != null) {
+            headers.set("Authorization", "Basic " + appCredentials);
         }
         headers.set("Accept", MediaType.APPLICATION_JSON_VALUE);
     }

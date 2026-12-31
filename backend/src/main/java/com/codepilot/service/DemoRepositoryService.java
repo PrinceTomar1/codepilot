@@ -39,8 +39,9 @@ import java.util.zip.ZipInputStream;
  * and is indexed at the configured tag. The files come from GitHub's public source archive: one
  * download, with no token and no API rate limit, filtered by the same rules as a connected
  * repository's files (RepositoryFiles). Then it reviews the configured pull requests, once each,
- * fetching them from GitHub's API without a token, since the project is public. Anything that
- * fails is retried on the next startup, and anything that succeeded is not redone.
+ * fetching them from GitHub's API without a user's token, since the project is public (GitHubClient
+ * identifies as the app's OAuth app instead, when one is configured). Anything that fails is
+ * retried on the next startup, and anything that succeeded is not redone.
  */
 @Service
 // Created at startup even with spring.main.lazy-initialization=true: nothing injects this bean,
