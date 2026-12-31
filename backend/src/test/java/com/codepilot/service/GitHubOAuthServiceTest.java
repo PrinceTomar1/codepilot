@@ -159,6 +159,43 @@ class GitHubOAuthServiceTest {
     }
 
     @Test
+    void anUnverifiedAccountWithTheSameEmailIsVerifiedAndItsOldPasswordRetired() throws Exception {
+        // Someone registered octocat's address with a password of their choosing but never
+        // verified it. Signing in with GitHub proves octocat owns the address, so the account is
+        // verified -- and that earlier password must stop working, or its chooser could sign in.
+        startTokenServer("{\"access_token\":\"gho_realtoken\"}");
+        User preRegistered = User.builder().id(UUID.randomUUID()).email("octocat@example.com")
+                .passwordHash("hash-chosen-by-someone-else").emailVerified(false)
+                .verificationCode("123456").verificationToken("token").build();
+        when(gitHubClient.fetchAuthenticatedUser("gho_realtoken"))
+                .thenReturn(new GitHubUser(999L, "octocat", "The Octocat", "octocat@example.com"));
+        when(userRepository.findByGithubId(999L)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("octocat@example.com")).thenReturn(Optional.of(preRegistered));
+
+        service.handleCallback("real-code");
+
+        assertThat(preRegistered.isEmailVerified()).isTrue();
+        assertThat(preRegistered.getPasswordHash()).isEqualTo("hashed").isNotEqualTo("hash-chosen-by-someone-else");
+        assertThat(preRegistered.getVerificationCode()).isNull();
+        assertThat(preRegistered.getVerificationToken()).isNull();
+    }
+
+    @Test
+    void aVerifiedAccountKeepsItsPasswordWhenGithubIsLinked() throws Exception {
+        startTokenServer("{\"access_token\":\"gho_realtoken\"}");
+        User verified = User.builder().id(UUID.randomUUID()).email("octocat@example.com")
+                .passwordHash("owners-own-hash").emailVerified(true).build();
+        when(gitHubClient.fetchAuthenticatedUser("gho_realtoken"))
+                .thenReturn(new GitHubUser(999L, "octocat", "The Octocat", "octocat@example.com"));
+        when(userRepository.findByGithubId(999L)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("octocat@example.com")).thenReturn(Optional.of(verified));
+
+        service.handleCallback("real-code");
+
+        assertThat(verified.getPasswordHash()).isEqualTo("owners-own-hash");
+    }
+
+    @Test
     void fallsBackToUserEmailsEndpointWhenProfileEmailIsPrivate() throws Exception {
         startTokenServer("{\"access_token\":\"gho_realtoken\"}");
         when(gitHubClient.fetchAuthenticatedUser("gho_realtoken"))

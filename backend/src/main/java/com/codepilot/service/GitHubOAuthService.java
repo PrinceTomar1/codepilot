@@ -99,6 +99,17 @@ public class GitHubOAuthService {
             boolean hasDisplayName = githubUser.name() != null && !githubUser.name().isBlank();
             user.setName(hasDisplayName ? githubUser.name() : githubUser.login());
         }
+        if (user.getId() != null && !user.isEmailVerified()) {
+            // An existing account that was never verified: whoever registered it never proved
+            // they own this address, and may not be this GitHub user. GitHub proves it now, so
+            // the account is verified below -- and the password chosen before that proof is
+            // retired, or its chooser could sign in to the verified account (and the GitHub
+            // access it is about to hold). A new password can be set with "Forgot password".
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+            user.setVerificationToken(null);
+            user.setVerificationCode(null);
+            user.setVerificationTokenExpiresAt(null);
+        }
         // GitHub already verified control of this email address (it's their account's verified
         // email) -- no need to make them click a second verification link on top of that.
         user.setEmailVerified(true);
