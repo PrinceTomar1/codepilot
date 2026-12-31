@@ -179,6 +179,13 @@ function ArchitectureCanvas({
         edges={edges}
         onNodeClick={onNodeClick}
         onPaneClick={onClear}
+        // Frame the whole graph once React Flow has measured the nodes. The effect above can't on
+        // first render (it runs before measurement, when fitView does nothing), so the canvas used
+        // to open at full size on its top-left corner, often a column of config files. The low
+        // minZoom lets a large repository's graph fit at all; clicking a file zooms back in.
+        fitView
+        fitViewOptions={{ padding: 0.1 }}
+        minZoom={0.1}
         nodesDraggable
         nodesConnectable={false}
         elementsSelectable={false}
