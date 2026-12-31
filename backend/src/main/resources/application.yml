@@ -119,8 +119,10 @@ app:
     repo: ${DEMO_REPO_NAME:requests}
     # A tag (or branch) of the project. Changing it re-indexes the demo on the next startup.
     ref: ${DEMO_REPO_REF:v2.34.2}
-    # Pull requests of that project to review once each, so the PR Reviews tab has examples.
-    review-pull-requests: ${DEMO_REVIEW_PULL_REQUESTS:6963,7671}
+    # Pull requests of that project to review once each, so the PR Reviews tab has examples:
+    # 6667 cached an SSLContext for speed (psf/requests later reverted it in 6767), 6963 fixed
+    # CVE-2024-47081 (a netrc credentials leak), 7671 fixed bytes file names in guess_filename.
+    review-pull-requests: ${DEMO_REVIEW_PULL_REQUESTS:6667,6963,7671}
     archive-base-url: ${DEMO_REPO_ARCHIVE_BASE_URL:https://codeload.github.com}
   mail:
     # false = no mail provider: nothing is sent, and the frontend hides the email-only flows
