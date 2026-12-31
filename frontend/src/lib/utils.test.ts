@@ -57,6 +57,11 @@ describe('initials', () => {
     expect(initials('Grace Brewster Hopper')).toBe('GH')
   })
 
+  it('returns ? for a missing name instead of throwing', () => {
+    expect(initials(null)).toBe('?')
+    expect(initials(undefined)).toBe('?')
+  })
+
   it('returns ? for an empty/whitespace-only name', () => {
     expect(initials('')).toBe('?')
     expect(initials('   ')).toBe('?')

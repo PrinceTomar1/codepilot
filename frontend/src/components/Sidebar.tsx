@@ -97,11 +97,11 @@ export default function Sidebar() {
       <div className="border-t border-slate-800 px-3 py-3">
         <div className="flex items-center gap-3 rounded-lg px-2 py-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600/20 text-xs font-semibold text-brand-300">
-            {user ? initials(user.name) : '?'}
+            {user ? initials(user.name || user.email) : '?'}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-200">
-              {user?.name}
+              {user?.name || user?.email}
             </p>
             <p className="truncate text-xs text-slate-500">{user?.email}</p>
           </div>

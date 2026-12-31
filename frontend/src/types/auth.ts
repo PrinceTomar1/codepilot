@@ -1,7 +1,8 @@
 export interface User {
   id: string
   email: string
-  name: string
+  /** Can be missing: e.g. an account created via GitHub whose profile has no display name. */
+  name: string | null
 }
 
 export interface AuthResponse {
