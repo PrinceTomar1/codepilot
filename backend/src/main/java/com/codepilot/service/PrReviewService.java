@@ -88,7 +88,7 @@ public class PrReviewService {
     /**
      * Records one of a demo repository's pull requests for review (see DemoRepositoryService),
      * unless it was already reviewed. Returns the pull request to pass to {@link #review}, or null
-     * when there is nothing to do. The demo project is public, so GitHub is called without a token.
+     * when there is nothing to do. The demo project is public, so GitHub is called without a user's token.
      */
     @Transactional
     public UUID prepareDemoReview(UUID repositoryId, int prNumber) {
@@ -120,7 +120,8 @@ public class PrReviewService {
         return pullRequestRepository.save(pr).getId();
     }
 
-    /** A demo repository is public and has no token, so GitHub is called without one for it. */
+    /** A demo repository is public and has no token, so GitHub is called without a user's token for it
+     * (GitHubClient then identifies as the app's OAuth app, when one is configured). */
     private String accessTokenFor(CodeRepository repo) {
         return repo.isDemo() ? null : encryptionService.decrypt(accessTokenResolver.resolve(repo));
     }

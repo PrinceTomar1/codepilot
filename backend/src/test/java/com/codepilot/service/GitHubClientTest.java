@@ -71,7 +71,7 @@ class GitHubClientTest {
                 .baseUrl("http://localhost:" + server.getAddress().getPort())
                 .clientConnector(new ReactorClientHttpConnector())
                 .build();
-        return new GitHubClient(webClient);
+        return new GitHubClient(webClient, "", "");
     }
 
     private static String shaFor(String path) {
@@ -165,7 +165,7 @@ class GitHubClientTest {
                 .baseUrl("http://localhost:" + server.getAddress().getPort())
                 .clientConnector(new ReactorClientHttpConnector())
                 .build();
-        GitHubClient client = new GitHubClient(webClient);
+        GitHubClient client = new GitHubClient(webClient, "", "");
 
         List<AiReviewFile> files = client.fetchPullRequestFiles("octocat", "hello-world", 42, "headsha", "token");
 
@@ -176,5 +176,36 @@ class GitHubClientTest {
         }
         AiReviewFile normal = files.stream().filter(f -> "normal.txt".equals(f.path())).findFirst().orElseThrow();
         assertThat(normal.fullContent()).isEqualTo("new content");
+    }
+
+    /** Which credentials reach GitHub: the user's token when there is one; otherwise this app's
+     * OAuth client credentials (public data, e.g. the demo repository), so the request counts
+     * against the app's 5,000/hour limit instead of a shared IP address's 60/hour. */
+    @Test
+    void requestsWithoutAUserTokenIdentifyAsTheOAuthApp() throws Exception {
+        java.util.List<String> authorizations = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/repos/psf/requests/pulls/6963", exchange -> {
+            String auth = exchange.getRequestHeaders().getFirst("Authorization");
+            authorizations.add(auth == null ? "<none>" : auth);
+            byte[] bytes = "{\"number\":6963,\"title\":\"Fix netrc leak\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        WebClient webClient = WebClient.builder()
+                .baseUrl("http://localhost:" + server.getAddress().getPort())
+                .clientConnector(new ReactorClientHttpConnector())
+                .build();
+
+        GitHubClient withApp = new GitHubClient(webClient, "client-id", "client-secret");
+        withApp.fetchPullRequestInfo("psf", "requests", 6963, null);
+        withApp.fetchPullRequestInfo("psf", "requests", 6963, "user-token");
+        new GitHubClient(webClient, "", "").fetchPullRequestInfo("psf", "requests", 6963, null);
+
+        String basic = "Basic " + Base64.getEncoder().encodeToString("client-id:client-secret".getBytes(StandardCharsets.UTF_8));
+        assertThat(authorizations).containsExactly(basic, "Bearer user-token", "<none>");
     }
 }
