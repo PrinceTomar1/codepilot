@@ -94,7 +94,11 @@ public class GitHubOAuthService {
                         .build());
 
         user.setEmail(email);
-        user.setName(user.getName() == null || user.getName().isBlank() ? githubUser.name() : user.getName());
+        if (user.getName() == null || user.getName().isBlank()) {
+            // Many GitHub profiles have no display name set; the login is always present.
+            boolean hasDisplayName = githubUser.name() != null && !githubUser.name().isBlank();
+            user.setName(hasDisplayName ? githubUser.name() : githubUser.login());
+        }
         // GitHub already verified control of this email address (it's their account's verified
         // email) -- no need to make them click a second verification link on top of that.
         user.setEmailVerified(true);

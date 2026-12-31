@@ -127,6 +127,23 @@ class GitHubOAuthServiceTest {
     }
 
     @Test
+    void githubProfileWithoutADisplayNameUsesTheLoginAsName() throws Exception {
+        // Regression: a GitHub profile with no display name produced a user with a null name,
+        // which crashed the frontend sidebar for that user right after "Continue with GitHub".
+        startTokenServer("{\"access_token\":\"gho_realtoken\"}");
+        when(gitHubClient.fetchAuthenticatedUser("gho_realtoken"))
+                .thenReturn(new GitHubUser(999L, "octocat", null, "octocat@example.com"));
+        when(userRepository.findByGithubId(999L)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("octocat@example.com")).thenReturn(Optional.empty());
+
+        service.handleCallback("real-code");
+
+        var captor = org.mockito.ArgumentCaptor.forClass(User.class);
+        org.mockito.Mockito.verify(userRepository).save(captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo("octocat");
+    }
+
+    @Test
     void existingUserMatchedByGithubIdIsUpdatedNotDuplicated() throws Exception {
         startTokenServer("{\"access_token\":\"gho_realtoken\"}");
         User existing = User.builder().id(UUID.randomUUID()).email("old@example.com")
