@@ -29,16 +29,26 @@ COPY --from=build /build/app /app
 # than half (measured: ~60-115 s -> ~15-35 s on one CPU). It runs in this stage so the archive
 # matches the exact JVM that uses it. No database exists at build time, so the run skips what
 # needs one: Flyway, Hibernate's JDBC metadata lookups, and the pool's initial connection.
-RUN java -XX:ArchiveClassesAtExit=/app/app.jsa -Xlog:cds=off -Xlog:cds+dynamic=off \
-        -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
-        -Dspring.context.exit=onRefresh \
-        -Dspring.flyway.enabled=false \
-        -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:1/none \
-        -Dspring.datasource.hikari.initialization-fail-timeout=-1 \
-        -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
-        -Dspring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
-        -jar /app/codepilot-backend.jar \
-    && test -s /app/app.jsa
+# The dump occasionally crashes the JVM (an intermittent HotSpot SIGSEGV in
+# InstanceKlass::can_be_verified_at_dumptime, seen once in Render's builder), so it is retried, and
+# if it never succeeds the image ships without the archive: startup is then slower, but a deploy
+# never fails because of it.
+RUN for attempt in 1 2 3; do \
+        java -XX:ArchiveClassesAtExit=/app/app.jsa -Xlog:cds=off -Xlog:cds+dynamic=off \
+            -XX:+UseSerialGC -XX:TieredStopAtLevel=1 \
+            -Dspring.context.exit=onRefresh \
+            -Dspring.flyway.enabled=false \
+            -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:1/none \
+            -Dspring.datasource.hikari.initialization-fail-timeout=-1 \
+            -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
+            -Dspring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
+            -jar /app/codepilot-backend.jar > /tmp/cds-training.log 2>&1 \
+        && test -s /app/app.jsa && echo "CDS archive created (attempt $attempt)" && break; \
+        echo "CDS training run failed (attempt $attempt):"; tail -n 20 /tmp/cds-training.log; \
+        rm -f /app/app.jsa /app/hs_err_pid*.log /app/core*; \
+    done; \
+    rm -f /tmp/cds-training.log; \
+    test -s /app/app.jsa || echo "WARNING: building without a CDS archive; the app will start more slowly"
 
 RUN chown -R appuser:appuser /app
 USER appuser
