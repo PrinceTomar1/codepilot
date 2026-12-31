@@ -197,7 +197,16 @@ export default function RegisterPage() {
           )}
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-500">
+        {authOptions?.emailEnabled && (
+          <p className="mt-5 text-center text-xs text-slate-500">
+            Rather skip the password?{' '}
+            <Link to="/login-with-code" className="font-medium text-brand-400 hover:text-brand-300">
+              Sign up with an emailed code
+            </Link>
+          </p>
+        )}
+
+        <p className="mt-3 text-center text-sm text-slate-500">
           Already have an account?{' '}
           <Link to="/login" className="font-medium text-brand-400 hover:text-brand-300">
             Sign in

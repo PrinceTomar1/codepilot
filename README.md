@@ -43,8 +43,9 @@ is already indexed and has example PR reviews, so you can try every feature stra
 - **GitHub integration** — connect via OAuth (pick from your own repos, or type any owner/repo you
   have read access to) or a pasted personal access token; both work the same way once connected.
 - **Authentication** — email/password with 6-digit-code or link-based email verification,
-  passwordless sign-in via a one-time emailed code, password reset via that same emailed code, and
-  "Continue with GitHub" OAuth as a second login option. JWT-based sessions.
+  passwordless sign-in via a one-time emailed code (a new email gets its account when the code is
+  entered), password reset via that same emailed code, and "Continue with GitHub" OAuth as a
+  second login option. JWT-based sessions.
 - **Onboarding docs & architecture graph** — auto-generated architecture overview, key modules, a
   "read this first" file list for a new engineer, and a visual module/dependency graph — both
   derived directly from the indexed repository, not hand-written.

@@ -6,8 +6,10 @@ import com.codepilot.dto.auth.MessageResponse;
 import com.codepilot.dto.auth.RegisterRequest;
 import com.codepilot.dto.auth.RegisterResponse;
 import com.codepilot.dto.auth.UserDto;
+import com.codepilot.entity.SignupCode;
 import com.codepilot.entity.User;
 import com.codepilot.exception.ApiException;
+import com.codepilot.repository.SignupCodeRepository;
 import com.codepilot.repository.UserRepository;
 import com.codepilot.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -36,6 +40,14 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
+    private final SignupCodeRepository signupCodeRepository;
+
+    /** A new code isn't emailed again this soon after the last one, so the request form can't be
+     * used to flood someone's inbox from many addresses (the per-IP rate limit alone can't). */
+    static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
+
+    /** Wrong guesses a new email's code survives; after that a fresh code must be requested. */
+    static final int MAX_FAILED_ATTEMPTS = 5;
 
     @Value("${app.verification.token-expiration-ms}")
     private long verificationTokenExpirationMs;
@@ -192,38 +204,71 @@ public class AuthService {
         return new MessageResponse(genericMessage);
     }
 
+    /**
+     * Emails a one-time code that signs in, or creates the account when the email is new. Used by
+     * "Sign in with a code" and by the password-reset form. The response is the same whatever
+     * the address (existing, unverified or new) and whether or not the send succeeds, so it
+     * can't be used to find out who has an account.
+     */
     @Transactional
-    public MessageResponse requestLoginCode(String email) {
-        // Same anti-enumeration reasoning as resendVerification() -- a constant response
-        // regardless of whether the account exists, is verified, or the send fails.
-        String genericMessage = "If that account exists and is verified, we've sent a sign-in code.";
+    public MessageResponse requestLoginCode(String rawEmail) {
+        String email = rawEmail.trim().toLowerCase();
+        String genericMessage = "Check your inbox for a 6-digit code. It expires in %d minutes."
+                .formatted(Math.max(1, loginCodeExpirationMs / 60_000));
+        Instant now = Instant.now();
 
-        userRepository.findByEmail(email.toLowerCase()).ifPresent(user -> {
-            // Passwordless login is an ALTERNATIVE to password login, not a way around the
-            // signup email-verification step -- it carries the same "must already be verified"
-            // requirement login() enforces via DisabledException, just checked directly here
-            // since there's no password to authenticate through AuthenticationManager with.
-            if (!user.isEmailVerified()) {
-                return;
+        Optional<User> existing = userRepository.findByEmail(email);
+        if (existing.isPresent()) {
+            // Unverified accounts get a code too: entering it proves the owner controls this
+            // inbox, which verifies the account (see verifyLoginCode()).
+            User user = existing.get();
+            Instant lastSent = user.getLoginCodeExpiresAt() == null ? null
+                    : user.getLoginCodeExpiresAt().minusMillis(loginCodeExpirationMs);
+            if (lastSent != null && lastSent.plus(RESEND_COOLDOWN).isAfter(now)) {
+                return new MessageResponse(genericMessage);
             }
             String code = generateVerificationCode();
             user.setLoginCode(code);
-            user.setLoginCodeExpiresAt(Instant.now().plusMillis(loginCodeExpirationMs));
+            user.setLoginCodeExpiresAt(now.plusMillis(loginCodeExpirationMs));
             userRepository.save(user);
             emailService.sendLoginCodeEmail(user.getEmail(), code);
-        });
+            return new MessageResponse(genericMessage);
+        }
 
+        // A new email: nothing is created until the code is entered, so a request can't claim an
+        // address ahead of its owner's own sign-up.
+        signupCodeRepository.deleteExpired(now);
+        Optional<SignupCode> pending = signupCodeRepository.findById(email);
+        if (pending.isPresent() && pending.get().getSentAt().plus(RESEND_COOLDOWN).isAfter(now)) {
+            return new MessageResponse(genericMessage);
+        }
+        String code = generateVerificationCode();
+        signupCodeRepository.save(SignupCode.builder()
+                .email(email)
+                .code(code)
+                .expiresAt(now.plusMillis(loginCodeExpirationMs))
+                .failedAttempts(0)
+                .sentAt(now)
+                .build());
+        emailService.sendLoginCodeEmail(email, code);
         return new MessageResponse(genericMessage);
     }
 
-    @Transactional
-    public AuthResponse verifyLoginCode(String email, String code) {
+    // noRollbackFor: a wrong guess at a new email's code must still be counted (and the code
+    // retired after MAX_FAILED_ATTEMPTS) even though the request fails.
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse verifyLoginCode(String rawEmail, String code) {
         // One message for "no such account", "wrong code", and "expired code" alike -- same
         // enumeration/brute-force reasoning as verifyCode()'s identical choice.
         String invalidMessage = "Invalid or expired code.";
+        String email = rawEmail.trim().toLowerCase();
 
-        User user = userRepository.findByEmail(email.toLowerCase())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, invalidMessage));
+        Optional<User> existing = userRepository.findByEmail(email);
+        if (existing.isEmpty()) {
+            User created = createAccountWithSignupCode(email, code, null);
+            return new AuthResponse(jwtService.generateToken(created.getId(), created.getEmail()), toDto(created));
+        }
+        User user = existing.get();
 
         if (user.getLoginCode() == null || !user.getLoginCode().equals(code)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, invalidMessage);
@@ -237,10 +282,55 @@ public class AuthService {
         // leaked after use (forwarded email, shared inbox) is already dead.
         user.setLoginCode(null);
         user.setLoginCodeExpiresAt(null);
+        if (!user.isEmailVerified()) {
+            // The code proves this person controls the inbox, so the account is verified now. Its
+            // password was chosen before anyone proved that -- possibly by someone who registered
+            // this address first -- so it is retired, or they could sign in to the now-verified
+            // account with it. A new password can be set with "Forgot password".
+            markVerified(user);
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+        }
         userRepository.save(user);
 
         String token = jwtService.generateToken(user.getId(), user.getEmail());
         return new AuthResponse(token, toDto(user));
+    }
+
+    /**
+     * Creates the account for a new email whose emailed code was just entered. The account is
+     * verified (the code proves the inbox is theirs). Without a password it has an unusable one;
+     * "Forgot password" sets a real one later.
+     */
+    private User createAccountWithSignupCode(String email, String code, String password) {
+        String invalidMessage = "Invalid or expired code.";
+        SignupCode pending = signupCodeRepository.findById(email)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, invalidMessage));
+        if (pending.getExpiresAt().isBefore(Instant.now())) {
+            signupCodeRepository.delete(pending);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Code expired. Request a new one.");
+        }
+        if (!pending.getCode().equals(code)) {
+            pending.setFailedAttempts(pending.getFailedAttempts() + 1);
+            if (pending.getFailedAttempts() >= MAX_FAILED_ATTEMPTS) {
+                signupCodeRepository.delete(pending);
+            } else {
+                signupCodeRepository.save(pending);
+            }
+            throw new ApiException(HttpStatus.BAD_REQUEST, invalidMessage);
+        }
+        signupCodeRepository.delete(pending);
+        return userRepository.save(User.builder()
+                .email(email)
+                .passwordHash(passwordEncoder.encode(password != null ? password : UUID.randomUUID().toString()))
+                .emailVerified(true)
+                .build());
+    }
+
+    private static void markVerified(User user) {
+        user.setEmailVerified(true);
+        user.setVerificationToken(null);
+        user.setVerificationCode(null);
+        user.setVerificationTokenExpiresAt(null);
     }
 
     // Reset-by-code is deliberately built on the SAME email-a-code primitive as passwordless
@@ -249,14 +339,20 @@ public class AuthService {
     // the inbox), and a link-based reset email was the one that kept landing in spam even after
     // the plain-text-alternative fix, while the bare-code sign-in email consistently didn't. One
     // fewer moving part, one fewer thing to keep independently deliverable.
-    @Transactional
-    public AuthResponse resetPasswordWithCode(String email, String code, String newPassword) {
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthResponse resetPasswordWithCode(String rawEmail, String code, String newPassword) {
         // Same generic-message reasoning as verifyLoginCode() -- one message for "no such
         // account", "wrong code", and "expired code" alike.
         String invalidMessage = "Invalid or expired code.";
+        String email = rawEmail.trim().toLowerCase();
 
-        User user = userRepository.findByEmail(email.toLowerCase())
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, invalidMessage));
+        Optional<User> existing = userRepository.findByEmail(email);
+        if (existing.isEmpty()) {
+            // A new email's code with a password: the account is created with that password.
+            User created = createAccountWithSignupCode(email, code, newPassword);
+            return new AuthResponse(jwtService.generateToken(created.getId(), created.getEmail()), toDto(created));
+        }
+        User user = existing.get();
 
         if (user.getLoginCode() == null || !user.getLoginCode().equals(code)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, invalidMessage);
@@ -271,6 +367,8 @@ public class AuthService {
         // to sign in afterward, or usable to reset the password a second time.
         user.setLoginCode(null);
         user.setLoginCodeExpiresAt(null);
+        // The code proves inbox ownership, and the new password was just chosen by that owner.
+        markVerified(user);
         userRepository.save(user);
 
         // Sign the user in immediately with the new password rather than making them submit the

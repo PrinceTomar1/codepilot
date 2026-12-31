@@ -6,6 +6,8 @@ import com.codepilot.dto.auth.RegisterResponse;
 import com.codepilot.dto.auth.MessageResponse;
 import com.codepilot.entity.User;
 import com.codepilot.exception.ApiException;
+import com.codepilot.entity.SignupCode;
+import com.codepilot.repository.SignupCodeRepository;
 import com.codepilot.repository.UserRepository;
 import com.codepilot.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,17 +47,23 @@ class AuthServiceTest {
 
     private UserRepository userRepository;
     private EmailService emailService;
+    private SignupCodeRepository signupCodeRepository;
+    private PasswordEncoder passwordEncoder;
     private AuthService authService;
+
+    private static final String CODE_SENT = "Check your inbox for a 6-digit code. It expires in 10 minutes.";
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         emailService = mock(EmailService.class);
-        PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+        signupCodeRepository = mock(SignupCodeRepository.class);
+        passwordEncoder = mock(PasswordEncoder.class);
         JwtService jwtService = mock(JwtService.class);
         AuthenticationManager authenticationManager = mock(AuthenticationManager.class);
 
-        authService = new AuthService(userRepository, passwordEncoder, jwtService, authenticationManager, emailService);
+        authService = new AuthService(userRepository, passwordEncoder, jwtService, authenticationManager, emailService,
+                signupCodeRepository);
         ReflectionTestUtils.setField(authService, "verificationTokenExpirationMs", 86_400_000L);
         ReflectionTestUtils.setField(authService, "loginCodeExpirationMs", 600_000L);
         when(jwtService.generateToken(any(), anyString())).thenReturn("jwt-token");
@@ -227,40 +235,158 @@ class AuthServiceTest {
 
         MessageResponse response = authService.requestLoginCode("liam@example.com");
 
-        assertThat(response.message()).isEqualTo(
-                "If that account exists and is verified, we've sent a sign-in code.");
+        assertThat(response.message()).isEqualTo(CODE_SENT);
         assertThat(user.getLoginCode()).matches("\\d{6}");
         assertThat(user.getLoginCodeExpiresAt()).isAfter(Instant.now());
         verify(emailService).sendLoginCodeEmail(eq("liam@example.com"), anyString());
     }
 
     @Test
-    void requestLoginCodeSendsNothingForUnverifiedAccountButKeepsTheSameMessage() {
-        // Passwordless login is an alternative to password login, not a way around the signup
-        // email-verification step -- an unverified account must not be able to sign in via
-        // either path. The response text still can't change, or it would leak "this account
-        // exists but isn't verified" to a prober.
+    void requestLoginCodeAlsoSendsACodeToAnUnverifiedAccount() {
+        // Entering the code proves the inbox is theirs, which verifies the account (see
+        // signingInWithACodeVerifiesAnUnverifiedAccountAndRetiresItsEarlierPassword).
         User user = User.builder().id(UUID.randomUUID()).email("maya@example.com")
                 .emailVerified(false).build();
         when(userRepository.findByEmail("maya@example.com")).thenReturn(Optional.of(user));
 
         MessageResponse response = authService.requestLoginCode("maya@example.com");
 
-        assertThat(response.message()).isEqualTo(
-                "If that account exists and is verified, we've sent a sign-in code.");
-        assertThat(user.getLoginCode()).isNull();
-        verify(emailService, never()).sendLoginCodeEmail(any(), any());
+        assertThat(response.message()).isEqualTo(CODE_SENT);
+        assertThat(user.getLoginCode()).matches("\\d{6}");
+        verify(emailService).sendLoginCodeEmail(eq("maya@example.com"), anyString());
     }
 
     @Test
-    void requestLoginCodeReturnsSameGenericMessageAndSendsNothingForUnknownEmail() {
-        when(userRepository.findByEmail("ghost3@example.com")).thenReturn(Optional.empty());
+    void aNewEmailGetsACodeButNoAccountUntilTheCodeIsEntered() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.empty());
 
-        MessageResponse response = authService.requestLoginCode("ghost3@example.com");
+        MessageResponse response = authService.requestLoginCode("  Newcomer@Example.com ");
 
-        assertThat(response.message()).isEqualTo(
-                "If that account exists and is verified, we've sent a sign-in code.");
+        // Same message as for an existing account, so the form reveals nothing about who has one.
+        assertThat(response.message()).isEqualTo(CODE_SENT);
+        org.mockito.ArgumentCaptor<SignupCode> pending = org.mockito.ArgumentCaptor.forClass(SignupCode.class);
+        verify(signupCodeRepository).save(pending.capture());
+        assertThat(pending.getValue().getEmail()).isEqualTo("newcomer@example.com");
+        assertThat(pending.getValue().getCode()).matches("\\d{6}");
+        assertThat(pending.getValue().getExpiresAt()).isAfter(Instant.now());
+        verify(emailService).sendLoginCodeEmail("newcomer@example.com", pending.getValue().getCode());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aCodeIsNotEmailedAgainWithinTheCooldown() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.of(SignupCode.builder()
+                .email("newcomer@example.com").code("111111").sentAt(Instant.now().minusSeconds(10))
+                .expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build()));
+        User existing = User.builder().id(UUID.randomUUID()).email("liam@example.com").emailVerified(true)
+                .loginCode("222222").loginCodeExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES).minusSeconds(10)).build();
+        when(userRepository.findByEmail("liam@example.com")).thenReturn(Optional.of(existing));
+
+        assertThat(authService.requestLoginCode("newcomer@example.com").message()).isEqualTo(CODE_SENT);
+        assertThat(authService.requestLoginCode("liam@example.com").message()).isEqualTo(CODE_SENT);
+
         verify(emailService, never()).sendLoginCodeEmail(any(), any());
+        assertThat(existing.getLoginCode()).isEqualTo("222222");
+    }
+
+    @Test
+    void enteringANewEmailsCodeCreatesAVerifiedAccountAndSignsIn() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        SignupCode pending = SignupCode.builder().email("newcomer@example.com").code("482913")
+                .sentAt(Instant.now()).expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build();
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.of(pending));
+
+        AuthResponse response = authService.verifyLoginCode("newcomer@example.com", "482913");
+
+        assertThat(response.token()).isEqualTo("jwt-token");
+        assertThat(response.user().email()).isEqualTo("newcomer@example.com");
+        org.mockito.ArgumentCaptor<User> created = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(created.capture());
+        assertThat(created.getValue().isEmailVerified()).isTrue();
+        assertThat(created.getValue().getPasswordHash()).isNotBlank();
+        // Single-use.
+        verify(signupCodeRepository).delete(pending);
+    }
+
+    @Test
+    void wrongGuessesAtANewEmailsCodeAreCountedAndTheFifthRetiresIt() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        SignupCode pending = SignupCode.builder().email("newcomer@example.com").code("482913")
+                .sentAt(Instant.now()).expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build();
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.of(pending));
+
+        for (int i = 1; i <= AuthService.MAX_FAILED_ATTEMPTS; i++) {
+            assertThatThrownBy(() -> authService.verifyLoginCode("newcomer@example.com", "000000"))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("Invalid or expired code.");
+        }
+
+        assertThat(pending.getFailedAttempts()).isEqualTo(AuthService.MAX_FAILED_ATTEMPTS);
+        verify(signupCodeRepository).delete(pending);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void anExpiredCodeForANewEmailCreatesNothing() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        SignupCode pending = SignupCode.builder().email("newcomer@example.com").code("482913")
+                .sentAt(Instant.now().minus(1, ChronoUnit.HOURS)).expiresAt(Instant.now().minusSeconds(1)).build();
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> authService.verifyLoginCode("newcomer@example.com", "482913"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("expired");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void signingInWithACodeVerifiesAnUnverifiedAccountAndRetiresItsEarlierPassword() {
+        // The password was set before anyone proved they own the address -- possibly by someone
+        // who registered it first. Now that the owner has, that password must stop working.
+        User user = User.builder().id(UUID.randomUUID()).email("maya@example.com")
+                .passwordHash("hash-chosen-before-verification").emailVerified(false)
+                .verificationCode("999999").loginCode("482913")
+                .loginCodeExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build();
+        when(userRepository.findByEmail("maya@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode(anyString())).thenReturn("fresh-unusable-hash");
+
+        AuthResponse response = authService.verifyLoginCode("maya@example.com", "482913");
+
+        assertThat(response.token()).isEqualTo("jwt-token");
+        assertThat(user.isEmailVerified()).isTrue();
+        assertThat(user.getVerificationCode()).isNull();
+        assertThat(user.getPasswordHash()).isEqualTo("fresh-unusable-hash");
+    }
+
+    @Test
+    void aVerifiedAccountKeepsItsPasswordWhenSigningInWithACode() {
+        User user = User.builder().id(UUID.randomUUID()).email("noah@example.com")
+                .passwordHash("owners-own-hash").emailVerified(true).loginCode("482913")
+                .loginCodeExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build();
+        when(userRepository.findByEmail("noah@example.com")).thenReturn(Optional.of(user));
+
+        authService.verifyLoginCode("noah@example.com", "482913");
+
+        assertThat(user.getPasswordHash()).isEqualTo("owners-own-hash");
+    }
+
+    @Test
+    void resettingThePasswordWithANewEmailsCodeCreatesTheAccountWithThatPassword() {
+        when(userRepository.findByEmail("newcomer@example.com")).thenReturn(Optional.empty());
+        SignupCode pending = SignupCode.builder().email("newcomer@example.com").code("482913")
+                .sentAt(Instant.now()).expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES)).build();
+        when(signupCodeRepository.findById("newcomer@example.com")).thenReturn(Optional.of(pending));
+        when(passwordEncoder.encode("chosen-password")).thenReturn("hash-of-chosen-password");
+
+        AuthResponse response = authService.resetPasswordWithCode("newcomer@example.com", "482913", "chosen-password");
+
+        assertThat(response.token()).isEqualTo("jwt-token");
+        org.mockito.ArgumentCaptor<User> created = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(created.capture());
+        assertThat(created.getValue().getPasswordHash()).isEqualTo("hash-of-chosen-password");
+        assertThat(created.getValue().isEmailVerified()).isTrue();
     }
 
     @Test

@@ -12,6 +12,7 @@ type Step = 'email' | 'code'
  * Passwordless sign-in: request a one-time code by email, then trade it for a real session --
  * an alternative to password login, not the email-verification code from signup (that one only
  * flips emailVerified; this one goes through loginWithToken() exactly like password login does).
+ * It works for a new email too: entering the code creates the account.
  */
 export default function LoginWithCodePage() {
   const authOptions = useAuthOptions()
@@ -75,7 +76,7 @@ export default function LoginWithCodePage() {
           <h1 className="text-xl font-semibold text-slate-100">Sign in with a code</h1>
           <p className="text-sm text-slate-500">
             {step === 'email'
-              ? "We'll email you a one-time code -- no password needed."
+              ? "We'll email you a one-time code -- no password needed. New here? The code creates your account."
               : (confirmationMessage ?? 'Enter the code we just emailed you.')}
           </p>
         </div>
