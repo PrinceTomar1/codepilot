@@ -18,6 +18,15 @@ interface ChatMessage {
   streaming?: boolean
 }
 
+/** One-click questions that work on any codebase, offered while the conversation is empty, so
+ * trying the assistant (on the demo repository, say) doesn't start with a blank box. */
+const STARTER_QUESTIONS = [
+  'What does this project do, and how is it organized?',
+  'Where is the main entry point, and what happens from there?',
+  'How are errors handled?',
+  'Which files should a new contributor read first?',
+]
+
 export default function ChatPanel({ repoId }: { repoId: string }) {
   const { data: history, isLoading: historyLoading } = useQAHistory(repoId)
   const queryClient = useQueryClient()
@@ -67,9 +76,13 @@ export default function ChatPanel({ repoId }: { repoId: string }) {
     })
   }, [history])
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    const question = draft.trim()
+    void ask(draft)
+  }
+
+  const ask = async (rawQuestion: string) => {
+    const question = rawQuestion.trim()
     if (!question || isStreaming) return
 
     setError(null)
@@ -157,9 +170,21 @@ export default function ChatPanel({ repoId }: { repoId: string }) {
               Ask anything about this codebase
             </p>
             <p className="mt-1 max-w-sm text-sm text-slate-500">
-              e.g. &ldquo;Where is JWT validation implemented?&rdquo; or
-              &ldquo;How does the PR review pipeline work?&rdquo;
+              Answers cite the files and lines they come from. Try one of these:
             </p>
+            <div className="mt-4 flex max-w-xl flex-wrap justify-center gap-2">
+              {STARTER_QUESTIONS.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  onClick={() => void ask(starter)}
+                  disabled={isStreaming}
+                  className="rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition-colors hover:border-brand-500 hover:text-brand-300 disabled:opacity-50"
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

@@ -69,6 +69,26 @@ describe('ChatPanel', () => {
     )
   })
 
+  it('asks a starter question in one click while the conversation is empty', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
+    const fetchMock = vi.fn().mockResolvedValue(
+      streamingResponse([
+        'event: done\ndata: {"answer":"It is an HTTP library.","citations":[],"chunksRetrieved":3}\n\n',
+      ]),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const starter = 'What does this project do, and how is it organized?'
+    renderPanel()
+    await userEvent.click(await screen.findByRole('button', { name: starter }))
+
+    expect(await screen.findByText('It is an HTTP library.')).toBeInTheDocument()
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body)).toMatchObject({ question: starter })
+    // Once the conversation has started, the starters make way for it.
+    expect(screen.queryByRole('button', { name: 'How are errors handled?' })).not.toBeInTheDocument()
+  })
+
   it('shows an error banner and restores the draft when the stream fails before any token', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
     vi.stubGlobal(
