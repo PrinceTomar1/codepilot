@@ -49,7 +49,7 @@ is already indexed and has example PR reviews, so you can try every feature stra
   "read this first" file list for a new engineer, and a visual module/dependency graph — both
   derived directly from the indexed repository, not hand-written.
 - **Demo repository** — a well-known open-source project ([psf/requests](https://github.com/psf/requests))
-  that the server indexes by itself from GitHub's public source archive, with reviews of two of
+  that the server indexes by itself from GitHub's public source archive, with reviews of three of
   its real pull requests. Every user can explore it read-only, with their own private Q&A history,
   without connecting anything.
 
@@ -194,7 +194,7 @@ and in `.env.example`, never real values.
 | `KEEP_WARM_URLS` | Comma-separated URLs the backend pings every 5 min so a PaaS host's edge routing doesn't go cold between visitors (see [Known limitations](#known-limitations)) | unset (disabled) |
 | `DEMO_REPO_ENABLED` | Index a public open-source project at startup as a shared, read-only demo repository (see `DemoRepositoryService`) | `false` (`true` in Docker Compose) |
 | `DEMO_REPO_OWNER` / `DEMO_REPO_NAME` / `DEMO_REPO_REF` | The demo project and the tag (or branch) to index. Changing the tag re-indexes it on the next startup | `psf` / `requests` / `v2.34.2` |
-| `DEMO_REVIEW_PULL_REQUESTS` | Comma-separated pull request numbers of the demo project to review once each, as examples | `6963,7671` |
+| `DEMO_REVIEW_PULL_REQUESTS` | Comma-separated pull request numbers of the demo project to review once each, as examples | `6667,6963,7671` |
 
 ## API overview
 
