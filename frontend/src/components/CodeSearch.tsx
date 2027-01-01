@@ -62,7 +62,7 @@ export default function CodeSearch({ repoId }: { repoId: string }) {
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col px-6 py-4">
+    <div className="mx-auto flex h-full max-w-3xl flex-col px-4 py-4 md:px-6">
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
           type="text"

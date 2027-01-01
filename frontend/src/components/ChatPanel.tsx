@@ -23,7 +23,7 @@ interface ChatMessage {
 const STARTER_QUESTIONS = [
   'What does this project do, and how is it organized?',
   'Where is the main entry point, and what happens from there?',
-  'How are errors handled?',
+  'How are errors and exceptions handled?',
   'Which files should a new contributor read first?',
 ]
 

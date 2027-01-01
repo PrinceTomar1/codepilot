@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { requestLoginCode, verifyLoginCode } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import EmailUnavailableNotice from '../components/EmailUnavailableNotice'
+import SpamHint from '../components/SpamHint'
 import { useAuthOptions } from '../lib/authOptions'
 import { getErrorMessage } from '../lib/utils'
 
@@ -79,6 +80,7 @@ export default function LoginWithCodePage() {
               ? "We'll email you a one-time code -- no password needed. New here? The code creates your account."
               : (confirmationMessage ?? 'Enter the code we just emailed you.')}
           </p>
+          {step === 'code' && <SpamHint />}
         </div>
 
         {step === 'email' ? (
