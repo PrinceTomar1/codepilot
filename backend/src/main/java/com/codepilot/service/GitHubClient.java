@@ -98,8 +98,28 @@ public class GitHubClient {
                     .block();
             return repos == null ? List.of() : repos;
         } catch (Exception e) {
+            if (isUnauthorized(e)) {
+                // The saved OAuth token was revoked or expired. Not a 401 to the browser: that
+                // would sign the user out of CodePilot, when only their GitHub link needs renewing.
+                throw new ApiException(HttpStatus.CONFLICT, GITHUB_REAUTH_MESSAGE, e);
+            }
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Failed to fetch GitHub repositories: " + e.getMessage(), e);
         }
+    }
+
+    /** Shown when GitHub rejects the user's saved OAuth token; the frontend offers to sign in again. */
+    static final String GITHUB_REAUTH_MESSAGE =
+            "GitHub no longer accepts your saved sign-in (it was revoked or expired). "
+                    + "Sign in with GitHub again to reconnect.";
+
+    private static boolean isUnauthorized(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof org.springframework.web.reactive.function.client.WebClientResponseException w
+                    && w.getStatusCode().value() == 401) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public GitHubRepoInfo fetchRepoInfo(String owner, String repo, String accessToken) {

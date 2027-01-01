@@ -4,6 +4,7 @@ import {
   useCreateRepository,
   useCreateRepositoryFromGitHub,
 } from '../api/repositories'
+import { baseURL } from '../api/client'
 import { getErrorMessage } from '../lib/utils'
 
 interface ConnectRepoModalProps {
@@ -133,13 +134,23 @@ export default function ConnectRepoModal({
                 <p className="text-sm text-slate-400">
                   {getErrorMessage(availableRepos.error)}
                 </p>
-                <button
-                  type="button"
-                  className="btn-secondary mt-3"
-                  onClick={() => setMode('manual')}
-                >
-                  Connect with a token instead
-                </button>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {/* 409: GitHub rejected the saved sign-in (revoked or expired). Signing in with
+                      GitHub again lands on this same account (matched by GitHub id) with a
+                      fresh token. */}
+                  {(availableRepos.error as { status?: number } | null)?.status === 409 && (
+                    <a href={`${baseURL}/auth/github/login`} className="btn-primary">
+                      Sign in with GitHub again
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setMode('manual')}
+                  >
+                    Connect with a token instead
+                  </button>
+                </div>
               </div>
             )}
 

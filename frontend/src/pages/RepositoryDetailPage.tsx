@@ -207,7 +207,7 @@ function explainIndexError(raw: string | null): string {
     return "This repository is too large to index (its file listing alone exceeds what a single GitHub API response can hold) -- very large monorepos aren't supported yet. Try a smaller repository."
   }
   if (/401|403|Bad credentials|token/i.test(raw)) {
-    return "CodePilot couldn't index this repository. Double-check the access token has the right scopes and try reconnecting it."
+    return "GitHub refused CodePilot's access to this repository. If you connected it through GitHub sign-in, sign out and \"Continue with GitHub\" again; if you used a token, check it hasn't expired and has the repo scope, then reconnect."
   }
   if (/404|Not Found/i.test(raw)) {
     return "CodePilot couldn't find this repository on GitHub. It may have been renamed, deleted, or made private without updating the connection here."

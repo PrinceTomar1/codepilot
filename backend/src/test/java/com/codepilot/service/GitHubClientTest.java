@@ -208,4 +208,30 @@ class GitHubClientTest {
         String basic = "Basic " + Base64.getEncoder().encodeToString("client-id:client-secret".getBytes(StandardCharsets.UTF_8));
         assertThat(authorizations).containsExactly(basic, "Bearer user-token", "<none>");
     }
+
+    /** A revoked or expired OAuth token must surface as "sign in with GitHub again" (409), never a
+     * 401 (the browser would sign the user out of CodePilot) nor a generic 502 outage. */
+    @Test
+    void aRejectedSavedTokenAsksTheUserToSignInWithGithubAgain() throws Exception {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/user/repos", exchange -> {
+            byte[] bytes = "{\"message\":\"Bad credentials\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(401, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        WebClient webClient = WebClient.builder()
+                .baseUrl("http://localhost:" + server.getAddress().getPort())
+                .clientConnector(new ReactorClientHttpConnector())
+                .build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new GitHubClient(webClient, "", "").fetchUserRepositories("revoked-token"))
+                .isInstanceOfSatisfying(com.codepilot.exception.ApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(e.getMessage()).contains("Sign in with GitHub again");
+                });
+    }
 }

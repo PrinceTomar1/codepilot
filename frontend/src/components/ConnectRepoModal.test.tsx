@@ -66,6 +66,29 @@ describe('ConnectRepoModal - add someone else\'s repository', () => {
     expect(screen.getByLabelText('Repository')).toBeInTheDocument()
   })
 
+  it('offers to sign in with GitHub again when GitHub rejects the saved sign-in', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue({
+      message: 'GitHub no longer accepts your saved sign-in (it was revoked or expired). Sign in with GitHub again to reconnect.',
+      status: 409,
+    })
+
+    renderWithQueryClient(<ConnectRepoModal onClose={vi.fn()} onConnected={vi.fn()} />)
+
+    const link = await screen.findByRole('link', { name: 'Sign in with GitHub again' })
+    expect(link.getAttribute('href')).toMatch(/\/auth\/github\/login$/)
+    // The token route stays available too.
+    expect(screen.getByRole('button', { name: 'Connect with a token instead' })).toBeInTheDocument()
+  })
+
+  it('does not offer a GitHub sign-in for other picker failures', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue({ message: 'Failed to fetch GitHub repositories: 502', status: 502 })
+
+    renderWithQueryClient(<ConnectRepoModal onClose={vi.fn()} onConnected={vi.fn()} />)
+
+    await screen.findByRole('button', { name: 'Connect with a token instead' })
+    expect(screen.queryByRole('link', { name: 'Sign in with GitHub again' })).not.toBeInTheDocument()
+  })
+
   it('shows a validation error when submitting with a blank field', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
     const post = vi.spyOn(apiClient, 'post')
