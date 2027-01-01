@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import StatusBadge from '../components/StatusBadge'
@@ -7,10 +7,13 @@ import ChatPanel from '../components/ChatPanel'
 import ReviewList from '../components/ReviewList'
 import ReviewDetail from '../components/ReviewDetail'
 import OnboardingView from '../components/OnboardingView'
-import ArchitectureGraph from '../components/ArchitectureGraph'
 import CodeSearch from '../components/CodeSearch'
 import { useRepository } from '../api/repositories'
 import { cx } from '../lib/utils'
+
+// Loaded only when the Architecture tab is opened: it brings in the graph library (reactflow), a
+// large part of this page's JavaScript that the other tabs never use.
+const ArchitectureGraph = lazy(() => import('../components/ArchitectureGraph'))
 
 type Tab = 'ask' | 'search' | 'reviews' | 'onboarding' | 'architecture'
 
@@ -179,7 +182,15 @@ export default function RepositoryDetailPage() {
 
               {tab === 'architecture' && (
                 <div className="h-full">
-                  <ArchitectureGraph repoId={repo.id} />
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full items-center justify-center">
+                        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-700 border-t-brand-500" />
+                      </div>
+                    }
+                  >
+                    <ArchitectureGraph repoId={repo.id} />
+                  </Suspense>
                 </div>
               )}
             </>
