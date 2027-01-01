@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { baseURL } from '../api/client'
+import SpamHint from '../components/SpamHint'
 import VerifyCodeForm from '../components/VerifyCodeForm'
 import { useAuth } from '../context/AuthContext'
 import { useAuthOptions } from '../lib/authOptions'
@@ -74,6 +75,9 @@ export default function RegisterPage() {
           {needsVerification && !verified && (
             <div className="mt-6">
               <VerifyCodeForm email={email} onVerified={() => setVerified(true)} />
+              <div className="mt-4">
+                <SpamHint />
+              </div>
             </div>
           )}
 

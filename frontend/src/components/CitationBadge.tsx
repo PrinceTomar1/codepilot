@@ -13,7 +13,7 @@ export default function CitationBadge({ citation }: { citation: Citation }) {
       : `${citation.filePath}:${citation.startLine}-${citation.endLine}`
 
   return (
-    <span className="group relative inline-block">
+    <span className="group relative inline-block max-w-full">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -36,7 +36,7 @@ export default function CitationBadge({ citation }: { citation: Citation }) {
       </button>
 
       <span
-        className={`pointer-events-none absolute left-0 top-full z-20 mt-1.5 w-max max-w-sm origin-top-left scale-95 rounded-lg border border-slate-700 bg-slate-950 opacity-0 shadow-xl transition-all duration-100 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 ${
+        className={`pointer-events-none absolute left-0 top-full z-20 mt-1.5 w-max max-w-sm origin-top-left max-md:fixed max-md:inset-x-4 max-md:bottom-24 max-md:top-auto max-md:w-auto max-md:max-w-none scale-95 rounded-lg border border-slate-700 bg-slate-950 opacity-0 shadow-xl transition-all duration-100 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 ${
           open ? 'pointer-events-auto scale-100 opacity-100' : ''
         }`}
       >

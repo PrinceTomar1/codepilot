@@ -86,7 +86,7 @@ describe('ChatPanel', () => {
     const [, init] = fetchMock.mock.calls[0]
     expect(JSON.parse(init.body)).toMatchObject({ question: starter })
     // Once the conversation has started, the starters make way for it.
-    expect(screen.queryByRole('button', { name: 'How are errors handled?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'How are errors and exceptions handled?' })).not.toBeInTheDocument()
   })
 
   it('shows an error banner and restores the draft when the stream fails before any token', async () => {

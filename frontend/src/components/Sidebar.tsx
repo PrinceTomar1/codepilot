@@ -3,7 +3,8 @@ import { useRepositories } from '../api/repositories'
 import { useAuth } from '../context/AuthContext'
 import { cx, initials, getErrorMessage } from '../lib/utils'
 
-export default function Sidebar() {
+/** `onNavigate` runs when a link is followed, so a phone's slide-in menu can close itself. */
+export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: repositories, isLoading, isError, error } = useRepositories()
   const { user, logout } = useAuth()
 
@@ -19,6 +20,7 @@ export default function Sidebar() {
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
         <NavLink
           to="/dashboard"
+          onClick={onNavigate}
           className={({ isActive }) =>
             cx(
               'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -69,6 +71,7 @@ export default function Sidebar() {
           <NavLink
             key={repo.id}
             to={`/repositories/${repo.id}`}
+            onClick={onNavigate}
             className={({ isActive }) =>
               cx(
                 'flex items-center gap-2 truncate rounded-lg px-3 py-2 text-sm transition-colors',
